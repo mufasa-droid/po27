@@ -1,0 +1,162 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { GoalDetailView } from "@/features/goals/components/goal-detail-view";
+import { GoalsWorkspace } from "@/features/goals/components/goals-workspace";
+import type { GoalDetailData, GoalsWorkspaceData } from "@/features/goals/types";
+
+const mockSetGoalStatusAction = vi.fn(
+  async (goalId: string, status: string) => {
+    void goalId;
+    void status;
+    return { ok: true };
+  },
+);
+
+vi.mock("@/features/goals/actions", () => ({
+  createDomainAction: vi.fn(async () => ({ ok: true })),
+  createVisionAction: vi.fn(async () => ({ ok: true })),
+  createGoalAction: vi.fn(async () => ({ ok: true })),
+  updateGoalAction: vi.fn(async () => ({ ok: true })),
+  setGoalStatusAction: (goalId: string, status: string) =>
+    mockSetGoalStatusAction(goalId, status),
+  createMilestoneAction: vi.fn(async () => ({ ok: true })),
+  setMilestoneStatusAction: vi.fn(async () => ({ ok: true })),
+  deleteMilestoneAction: vi.fn(async () => ({ ok: true })),
+  createTaskAction: vi.fn(async () => ({ ok: true })),
+  setTaskStatusAction: vi.fn(async () => ({ ok: true })),
+  deleteTaskAction: vi.fn(async () => ({ ok: true })),
+}));
+
+const sampleWorkspace: GoalsWorkspaceData = {
+  domains: [
+    {
+      id: "dom-1",
+      name: "Technical",
+      description: "Software engineering",
+      colourToken: "teal",
+      sortOrder: 0,
+      archivedAt: null,
+    },
+  ],
+  visions: [
+    {
+      id: "vis-1",
+      title: "Vision 2027",
+      statement: "Steady deliberate growth",
+      startDate: "2026-12-01",
+      targetDate: "2027-12-31",
+      status: "active",
+    },
+  ],
+  goals: [
+    {
+      id: "goal-1",
+      domainId: "dom-1",
+      domainName: "Technical",
+      visionId: "vis-1",
+      title: "Learn Go and build two projects",
+      description: "",
+      motivation: "Systems fluency",
+      specificOutcome: "Ship two CLI/web projects",
+      metricType: "milestone",
+      targetValue: null,
+      currentValue: null,
+      baselineValue: null,
+      unit: null,
+      startDate: "2026-12-17",
+      targetDate: "2027-06-30",
+      status: "active",
+      reviewCadence: "weekly",
+      milestones: [
+        {
+          id: "ms-1",
+          goalId: "goal-1",
+          title: "Complete Go tour",
+          description: "",
+          dueDate: "2027-01-15",
+          status: "completed",
+          sortOrder: 0,
+          completedAt: "2026-12-17T00:00:00Z",
+        },
+      ],
+      progress: {
+        source: "milestones",
+        percent: 100,
+        summary: "1 of 1 milestones completed",
+      },
+    },
+  ],
+  tasks: [
+    {
+      id: "task-1",
+      goalId: "goal-1",
+      milestoneId: "ms-1",
+      title: "Read Go concurrency chapter",
+      description: "",
+      status: "inbox",
+      priority: "medium",
+      estimatedMinutes: 45,
+      dueAt: null,
+      completedAt: null,
+    },
+  ],
+};
+
+describe("Goals UI", () => {
+  it("renders domains, active goals, and task inbox", () => {
+    render(<GoalsWorkspace data={sampleWorkspace} />);
+
+    expect(screen.getByText("Vision 2027")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Learn Go and build two projects",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Read Go concurrency chapter"),
+    ).toBeInTheDocument();
+  });
+
+  it("triggers lifecycle actions on GoalDetailView", async () => {
+    const detailData: GoalDetailData = {
+      goal: sampleWorkspace.goals[0]!,
+      domains: sampleWorkspace.domains,
+      visions: sampleWorkspace.visions,
+      tasks: sampleWorkspace.tasks,
+      auditEvents: [],
+    };
+
+    render(<GoalDetailView data={detailData} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => {
+      expect(mockSetGoalStatusAction).toHaveBeenCalledWith("goal-1", "paused");
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Mark Completed" }),
+      ).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mark Completed" }));
+    await waitFor(() => {
+      expect(mockSetGoalStatusAction).toHaveBeenCalledWith(
+        "goal-1",
+        "completed",
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Archive" }),
+      ).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => {
+      expect(mockSetGoalStatusAction).toHaveBeenCalledWith(
+        "goal-1",
+        "archived",
+      );
+    });
+  });
+});

@@ -1,0 +1,40 @@
+import "server-only";
+import { z } from "zod";
+
+const serverEnvSchema = z.object({
+  supabaseSecretKey: z.string().min(1),
+  allowedUserEmails: z.string().optional().default(""),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+/**
+ * Validates and returns server-only secrets. Never import this module from Client Components.
+ */
+export function getServerEnv(): ServerEnv {
+  const parsed = serverEnvSchema.safeParse({
+    supabaseSecretKey:
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
+    allowedUserEmails: process.env.ALLOWED_USER_EMAILS,
+  });
+
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid server environment configuration: ${issues}`);
+  }
+
+  return parsed.data;
+}
+
+/**
+ * Parses the optional private-access email allowlist from server environment.
+ */
+export function getAllowedEmails(): string[] {
+  const raw = process.env.ALLOWED_USER_EMAILS ?? "";
+  return raw
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+}
