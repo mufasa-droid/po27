@@ -1,0 +1,405 @@
+import "server-only";
+import { recordAuditEvent } from "@/lib/audit/logger";
+import { createInAppReminder } from "@/features/notifications/service";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  formatTimeInTimezone,
+  getLocalDateKey,
+  getWeekDateKeys,
+  getWeekdayNumber,
+  localDateTimeToUtcIso,
+  type WeekStartsOn,
+} from "@/lib/time/timezone";
+import { calculateDailyCapacity, findOverlappingTimeBlock } from "./overlap";
+
+export interface PlannerTaskItem {
+  id: string;
+  goalId: string | null;
+  parentTaskId: string | null;
+  title: string;
+  status: "inbox" | "planned" | "in_progress" | "completed" | "cancelled";
+  priority: "low" | "medium" | "high";
+  estimatedMinutes: number | null;
+  scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
+  occurrenceDate: string | null;
+  localDateKey: string | null;
+  localTimeRange: string | null;
+}
+
+export interface PlannerWorkspaceData {
+  timeZone: string;
+  todayDateKey: string;
+  weekDateKeys: string[];
+  planningDayStart: string;
+  planningDayEnd: string;
+  todayCapacity: {
+    plannedMinutes: number;
+    availableMinutes: number;
+    utilizationPercent: number;
+  };
+  scheduledBlocks: PlannerTaskItem[];
+  unscheduledInbox: PlannerTaskItem[];
+  goals: Array<{ id: string; title: string }>;
+}
+
+interface RecurrenceRule {
+  frequency: "daily" | "weekdays" | "weekly";
+  startTime: string;
+  durationMinutes: number;
+  anchorWeekday?: number;
+}
+
+function shouldOccurOnDate(rule: RecurrenceRule, dateKey: string): boolean {
+  const weekday = getWeekdayNumber(dateKey);
+  if (rule.frequency === "daily") return true;
+  if (rule.frequency === "weekdays") return weekday >= 1 && weekday <= 5;
+  if (rule.frequency === "weekly") {
+    return weekday === (rule.anchorWeekday ?? 1);
+  }
+  return false;
+}
+
+function addMinutesToTime(timeHHMM: string, durationMinutes: number): string {
+  const [h, m] = timeHHMM.split(":").map(Number);
+  const total = Math.min(23 * 60 + 59, (h ?? 0) * 60 + (m ?? 0) + durationMinutes);
+  const endH = String(Math.floor(total / 60)).padStart(2, "0");
+  const endM = String(total % 60).padStart(2, "0");
+  return `${endH}:${endM}`;
+}
+
+/**
+ * Materializes recurring task occurrences idempotently for the given date keys.
+ */
+async function materializeRecurringTasksForDates(
+  userId: string,
+  timeZone: string,
+  dateKeys: readonly string[],
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data: templates, error } = await supabase
+    .from("tasks")
+    .select("id, goal_id, title, description, priority, estimated_minutes, recurrence_rule")
+    .eq("user_id", userId)
+    .is("parent_task_id", null)
+    .not("recurrence_rule", "is", null);
+
+  if (error || !templates || templates.length === 0) return;
+
+  for (const template of templates) {
+    const rule = template.recurrence_rule as RecurrenceRule | null;
+    if (!rule || !rule.frequency || !rule.startTime) continue;
+
+    for (const dateKey of dateKeys) {
+      if (!shouldOccurOnDate(rule, dateKey)) continue;
+
+      const startIso = localDateTimeToUtcIso(dateKey, rule.startTime, timeZone);
+      const endHHMM = addMinutesToTime(
+        rule.startTime,
+        rule.durationMinutes || template.estimated_minutes || 30,
+      );
+      const endIso = localDateTimeToUtcIso(dateKey, endHHMM, timeZone);
+
+      const { error: upsertError } = await supabase.from("tasks").upsert(
+        {
+          user_id: userId,
+          goal_id: template.goal_id,
+          parent_task_id: template.id,
+          title: template.title,
+          description: template.description ?? "",
+          status: "planned",
+          priority: template.priority,
+          estimated_minutes:
+            rule.durationMinutes || template.estimated_minutes || 30,
+          scheduled_start_at: startIso,
+          scheduled_end_at: endIso,
+          occurrence_date: dateKey,
+        },
+        {
+          onConflict: "parent_task_id,occurrence_date",
+          ignoreDuplicates: true,
+        },
+      );
+
+      if (upsertError) {
+        throw new Error(
+          `Failed to materialize recurring task: ${upsertError.message}`,
+        );
+      }
+    }
+  }
+}
+
+export async function getPlannerWorkspaceData(
+  userId: string,
+  anchorDateKey?: string,
+): Promise<PlannerWorkspaceData> {
+  const supabase = await createSupabaseServerClient();
+
+  const [profileRes, prefsRes, goalsRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("timezone, week_starts_on")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabase
+      .from("user_preferences")
+      .select("planning_day_start, planning_day_end")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("goals")
+      .select("id, title")
+      .eq("user_id", userId)
+      .in("status", ["active", "draft"])
+      .order("title", { ascending: true }),
+  ]);
+
+  const timeZone = profileRes.data?.timezone || "Africa/Lagos";
+  const weekStartsOn = (profileRes.data?.week_starts_on ||
+    "monday") as WeekStartsOn;
+  const planningDayStart =
+    (prefsRes.data?.planning_day_start as string | undefined)?.slice(0, 5) ||
+    "06:00";
+  const planningDayEnd =
+    (prefsRes.data?.planning_day_end as string | undefined)?.slice(0, 5) ||
+    "22:00";
+
+  const todayDateKey = getLocalDateKey(new Date(), timeZone);
+  const weekDateKeys = getWeekDateKeys(
+    anchorDateKey || todayDateKey,
+    weekStartsOn,
+  );
+
+  await materializeRecurringTasksForDates(userId, timeZone, weekDateKeys);
+
+  const { data: taskRows, error: tasksError } = await supabase
+    .from("tasks")
+    .select("*")
+    .eq("user_id", userId)
+    .is("recurrence_rule", null)
+    .order("scheduled_start_at", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (tasksError) {
+    throw new Error(tasksError.message);
+  }
+
+  const allItems: PlannerTaskItem[] = (taskRows ?? []).map((row) => {
+    const startAt = row.scheduled_start_at as string | null;
+    const endAt = row.scheduled_end_at as string | null;
+    const localDateKey = startAt
+      ? getLocalDateKey(new Date(startAt), timeZone)
+      : row.occurrence_date;
+    const localTimeRange =
+      startAt && endAt
+        ? `${formatTimeInTimezone(startAt, timeZone)} – ${formatTimeInTimezone(endAt, timeZone)}`
+        : null;
+
+    return {
+      id: row.id,
+      goalId: row.goal_id,
+      parentTaskId: row.parent_task_id,
+      title: row.title,
+      status: row.status,
+      priority: row.priority,
+      estimatedMinutes: row.estimated_minutes,
+      scheduledStartAt: startAt,
+      scheduledEndAt: endAt,
+      occurrenceDate: row.occurrence_date,
+      localDateKey,
+      localTimeRange,
+    };
+  });
+
+  const weekSet = new Set(weekDateKeys);
+  const scheduledBlocks = allItems.filter(
+    (item) =>
+      item.scheduledStartAt &&
+      item.scheduledEndAt &&
+      item.localDateKey &&
+      weekSet.has(item.localDateKey),
+  );
+
+  const unscheduledInbox = allItems.filter(
+    (item) =>
+      !item.scheduledStartAt &&
+      item.status !== "completed" &&
+      item.status !== "cancelled",
+  );
+
+  const todayBlocks = scheduledBlocks
+    .filter((b) => b.localDateKey === todayDateKey && b.status !== "cancelled")
+    .map((b) => ({
+      scheduledStartAt: b.scheduledStartAt!,
+      scheduledEndAt: b.scheduledEndAt!,
+    }));
+
+  const todayCapacity = calculateDailyCapacity(
+    todayBlocks,
+    planningDayStart,
+    planningDayEnd,
+  );
+
+  return {
+    timeZone,
+    todayDateKey,
+    weekDateKeys,
+    planningDayStart,
+    planningDayEnd,
+    todayCapacity,
+    scheduledBlocks,
+    unscheduledInbox,
+    goals: (goalsRes.data ?? []).map((g) => ({ id: g.id, title: g.title })),
+  };
+}
+
+export async function scheduleTaskTimeBlock(
+  userId: string,
+  input: {
+    taskId: string;
+    dateKey: string;
+    startTime: string;
+    endTime: string;
+  },
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const timeZone = profile?.timezone || "Africa/Lagos";
+  const startIso = localDateTimeToUtcIso(input.dateKey, input.startTime, timeZone);
+  const endIso = localDateTimeToUtcIso(input.dateKey, input.endTime, timeZone);
+
+  const { data: existingTask, error: taskError } = await supabase
+    .from("tasks")
+    .select("id, title, scheduled_start_at")
+    .eq("id", input.taskId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (taskError || !existingTask) {
+    throw new Error("Task not found.");
+  }
+
+  const { data: existingBlocks, error: blocksError } = await supabase
+    .from("tasks")
+    .select("id, title, scheduled_start_at, scheduled_end_at")
+    .eq("user_id", userId)
+    .neq("status", "cancelled")
+    .not("scheduled_start_at", "is", null)
+    .not("scheduled_end_at", "is", null);
+
+  if (blocksError) {
+    throw new Error(blocksError.message);
+  }
+
+  const overlap = findOverlappingTimeBlock(
+    startIso,
+    endIso,
+    (existingBlocks ?? []).map((b) => ({
+      id: b.id,
+      title: b.title,
+      scheduledStartAt: b.scheduled_start_at,
+      scheduledEndAt: b.scheduled_end_at,
+    })),
+    input.taskId,
+  );
+
+  if (overlap) {
+    throw new Error(
+      `Time block overlaps with "${overlap.title}". Choose a non-overlapping window.`,
+    );
+  }
+
+  const { error: updateError } = await supabase
+    .from("tasks")
+    .update({
+      status: "planned",
+      scheduled_start_at: startIso,
+      scheduled_end_at: endIso,
+      occurrence_date: input.dateKey,
+    })
+    .eq("id", input.taskId)
+    .eq("user_id", userId);
+
+  if (updateError) {
+    throw new Error(updateError.message);
+  }
+
+  const action = existingTask.scheduled_start_at
+    ? "task.rescheduled"
+    : "task.scheduled";
+
+  await recordAuditEvent({
+    userId,
+    action,
+    entityType: "task",
+    entityId: input.taskId,
+    metadata: { dateKey: input.dateKey, startTime: input.startTime },
+  });
+
+  await createInAppReminder(userId, {
+    type: "scheduled_task",
+    title: `Planned: ${existingTask.title}`,
+    body: `Scheduled for ${input.dateKey} at ${input.startTime} (${timeZone}).`,
+    scheduledAtIso: startIso,
+    deduplicationKey: `task-block:${input.taskId}:${input.dateKey}:${input.startTime}`,
+    payload: { taskId: input.taskId },
+  });
+}
+
+export async function createRecurringTaskTemplate(
+  userId: string,
+  input: {
+    title: string;
+    goalId?: string;
+    frequency: "daily" | "weekdays" | "weekly";
+    startTime: string;
+    durationMinutes: number;
+  },
+): Promise<string> {
+  const supabase = await createSupabaseServerClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+  const timeZone = profile?.timezone || "Africa/Lagos";
+  const todayKey = getLocalDateKey(new Date(), timeZone);
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({
+      user_id: userId,
+      goal_id: input.goalId ?? null,
+      title: input.title,
+      status: "planned",
+      estimated_minutes: input.durationMinutes,
+      recurrence_rule: {
+        frequency: input.frequency,
+        startTime: input.startTime,
+        durationMinutes: input.durationMinutes,
+        anchorWeekday: getWeekdayNumber(todayKey),
+      },
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Failed to create recurring task.");
+  }
+
+  await recordAuditEvent({
+    userId,
+    action: "task.recurring_created",
+    entityType: "task",
+    entityId: data.id,
+    metadata: { frequency: input.frequency },
+  });
+
+  return data.id;
+}

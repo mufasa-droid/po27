@@ -1,0 +1,281 @@
+import "server-only";
+import { recordAuditEvent } from "@/lib/audit/logger";
+import { createInAppReminder } from "@/features/notifications/service";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  addDaysToDateKey,
+  getLocalDateKey,
+  getWeekDateKeys,
+  type WeekStartsOn,
+} from "@/lib/time/timezone";
+import {
+  calculateHabitAdherence,
+  type HabitAdherenceResult,
+  type OccurrenceStatus,
+} from "./adherence";
+import {
+  buildOccurrenceKey,
+  isHabitScheduledOnDate,
+  type CadenceType,
+} from "./cadence";
+
+export interface HabitWithAdherence {
+  id: string;
+  goalId: string | null;
+  title: string;
+  description: string;
+  cadenceType: CadenceType;
+  cadenceConfig: { weekdays?: number[]; intervalDays?: number };
+  targetPerPeriod: number;
+  unit: string | null;
+  activeFrom: string;
+  activeUntil: string | null;
+  scheduledToday: boolean;
+  todayStatus: OccurrenceStatus | null;
+  weekStatuses: Record<string, OccurrenceStatus | null>;
+  adherence7d: HabitAdherenceResult;
+}
+
+export interface HabitsWorkspaceData {
+  timeZone: string;
+  todayDateKey: string;
+  weekDateKeys: string[];
+  habits: HabitWithAdherence[];
+  goals: Array<{ id: string; title: string }>;
+}
+
+export async function getHabitsWorkspaceData(
+  userId: string,
+): Promise<HabitsWorkspaceData> {
+  const supabase = await createSupabaseServerClient();
+
+  const [profileRes, habitsRes, goalsRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("timezone, week_starts_on")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabase
+      .from("habits")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("goals")
+      .select("id, title")
+      .eq("user_id", userId)
+      .in("status", ["active", "draft"])
+      .order("title", { ascending: true }),
+  ]);
+
+  if (habitsRes.error) {
+    throw new Error(habitsRes.error.message);
+  }
+
+  const timeZone = profileRes.data?.timezone || "Africa/Lagos";
+  const weekStartsOn = (profileRes.data?.week_starts_on ||
+    "monday") as WeekStartsOn;
+  const todayDateKey = getLocalDateKey(new Date(), timeZone);
+  const weekDateKeys = getWeekDateKeys(todayDateKey, weekStartsOn);
+  const windowStart = addDaysToDateKey(todayDateKey, -6);
+
+  const queryStart =
+    weekDateKeys[0] && weekDateKeys[0] < windowStart
+      ? weekDateKeys[0]
+      : windowStart;
+
+  const { data: occRows, error: occError } = await supabase
+    .from("habit_occurrences")
+    .select("habit_id, scheduled_for, status")
+    .eq("user_id", userId)
+    .gte("scheduled_for", queryStart);
+
+  if (occError) {
+    throw new Error(occError.message);
+  }
+
+  const occByHabit = new Map<
+    string,
+    Array<{ scheduledFor: string; status: OccurrenceStatus }>
+  >();
+
+  for (const row of occRows ?? []) {
+    const list = occByHabit.get(row.habit_id) ?? [];
+    list.push({
+      scheduledFor: row.scheduled_for,
+      status: row.status as OccurrenceStatus,
+    });
+    occByHabit.set(row.habit_id, list);
+  }
+
+  const habits: HabitWithAdherence[] = (habitsRes.data ?? []).map((row) => {
+    const cadenceType = row.cadence_type as CadenceType;
+    const cadenceConfig = (row.cadence_config ?? {}) as {
+      weekdays?: number[];
+      intervalDays?: number;
+    };
+    const occurrences = occByHabit.get(row.id) ?? [];
+    const byDate = new Map(
+      occurrences.map((o) => [o.scheduledFor, o.status]),
+    );
+
+    const weekStatuses: Record<string, OccurrenceStatus | null> = {};
+    for (const dayKey of weekDateKeys) {
+      weekStatuses[dayKey] = byDate.get(dayKey) ?? null;
+    }
+
+    const def = {
+      cadenceType,
+      cadenceConfig,
+      targetPerPeriod: row.target_per_period,
+      activeFrom: row.active_from,
+      activeUntil: row.active_until,
+    };
+
+    return {
+      id: row.id,
+      goalId: row.goal_id,
+      title: row.title,
+      description: row.description ?? "",
+      cadenceType,
+      cadenceConfig,
+      targetPerPeriod: row.target_per_period,
+      unit: row.unit,
+      activeFrom: row.active_from,
+      activeUntil: row.active_until,
+      scheduledToday: isHabitScheduledOnDate(def, todayDateKey),
+      todayStatus: byDate.get(todayDateKey) ?? null,
+      weekStatuses,
+      adherence7d: calculateHabitAdherence(
+        def,
+        occurrences,
+        windowStart,
+        todayDateKey,
+      ),
+    };
+  });
+
+  return {
+    timeZone,
+    todayDateKey,
+    weekDateKeys,
+    habits,
+    goals: (goalsRes.data ?? []).map((g) => ({ id: g.id, title: g.title })),
+  };
+}
+
+export async function createHabit(
+  userId: string,
+  input: {
+    title: string;
+    description: string;
+    goalId?: string;
+    cadenceType: CadenceType;
+    weekdays: number[];
+    targetPerPeriod: number;
+    intervalDays: number;
+    unit?: string;
+  },
+): Promise<string> {
+  const supabase = await createSupabaseServerClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+  const timeZone = profile?.timezone || "Africa/Lagos";
+  const todayDateKey = getLocalDateKey(new Date(), timeZone);
+
+  const cadenceConfig =
+    input.cadenceType === "selected_days"
+      ? { weekdays: input.weekdays }
+      : input.cadenceType === "custom"
+        ? { intervalDays: input.intervalDays }
+        : {};
+
+  const { data, error } = await supabase
+    .from("habits")
+    .insert({
+      user_id: userId,
+      goal_id: input.goalId ?? null,
+      title: input.title,
+      description: input.description,
+      cadence_type: input.cadenceType,
+      cadence_config: cadenceConfig,
+      target_per_period: input.targetPerPeriod,
+      unit: input.unit ?? null,
+      active_from: todayDateKey,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Failed to create habit.");
+  }
+
+  await recordAuditEvent({
+    userId,
+    action: "habit.created",
+    entityType: "habit",
+    entityId: data.id,
+    metadata: { cadenceType: input.cadenceType },
+  });
+
+  await createInAppReminder(userId, {
+    type: "habit_created",
+    title: `Habit added: ${input.title}`,
+    body: `Scheduled starting ${todayDateKey} (${timeZone}).`,
+    scheduledAtIso: new Date().toISOString(),
+    deduplicationKey: `habit-created:${data.id}`,
+    payload: { habitId: data.id },
+  });
+
+  return data.id;
+}
+
+export async function logHabitOccurrence(
+  userId: string,
+  input: {
+    habitId: string;
+    dateKey: string;
+    status: OccurrenceStatus;
+    note?: string;
+  },
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data: habit, error: habitError } = await supabase
+    .from("habits")
+    .select("id, cadence_type")
+    .eq("id", input.habitId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (habitError || !habit) {
+    throw new Error("Habit not found.");
+  }
+
+  const occurrenceKey = buildOccurrenceKey(
+    habit.cadence_type as CadenceType,
+    input.dateKey,
+  );
+
+  const { error } = await supabase.from("habit_occurrences").upsert(
+    {
+      user_id: userId,
+      habit_id: input.habitId,
+      occurrence_key: occurrenceKey,
+      scheduled_for: input.dateKey,
+      status: input.status,
+      note: input.note ?? null,
+      completed_at:
+        input.status === "completed" || input.status === "partial"
+          ? new Date().toISOString()
+          : null,
+    },
+    { onConflict: "habit_id,occurrence_key" },
+  );
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}

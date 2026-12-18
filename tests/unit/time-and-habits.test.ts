@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { calculateHabitAdherence } from "@/features/habits/adherence";
+import {
+  buildOccurrenceKey,
+  isHabitScheduledOnDate,
+} from "@/features/habits/cadence";
+import {
+  calculateDailyCapacity,
+  findOverlappingTimeBlock,
+} from "@/features/planning/overlap";
+import {
+  getLocalDateKey,
+  getWeekDateKeys,
+  localDateTimeToUtcIso,
+} from "@/lib/time/timezone";
+
+describe("Timezone and DST boundaries", () => {
+  it("converts local wall-clock times accurately across US DST spring-forward", () => {
+    // 2026-03-07 is EST (UTC-5); 2026-03-08 is EDT (UTC-4 after 02:00)
+    const beforeDst = localDateTimeToUtcIso(
+      "2026-03-07",
+      "09:00",
+      "America/New_York",
+    );
+    const afterDst = localDateTimeToUtcIso(
+      "2026-03-08",
+      "09:00",
+      "America/New_York",
+    );
+
+    expect(beforeDst).toBe("2026-03-07T14:00:00.000Z");
+    expect(afterDst).toBe("2026-03-08T13:00:00.000Z");
+  });
+
+  it("derives local date key in Africa/Lagos across midnight UTC", () => {
+    // 2026-12-17T23:30:00Z is 2026-12-18 00:30 in Africa/Lagos (UTC+1)
+    const dateKey = getLocalDateKey(
+      new Date("2026-12-17T23:30:00.000Z"),
+      "Africa/Lagos",
+    );
+    expect(dateKey).toBe("2026-12-18");
+  });
+
+  it("computes 7-day week keys respecting week_starts_on", () => {
+    // 2026-12-18 is Friday
+    const mondayWeek = getWeekDateKeys("2026-12-18", "monday");
+    expect(mondayWeek[0]).toBe("2026-12-14");
+    expect(mondayWeek[6]).toBe("2026-12-20");
+
+    const sundayWeek = getWeekDateKeys("2026-12-18", "sunday");
+    expect(sundayWeek[0]).toBe("2026-12-13");
+    expect(sundayWeek[6]).toBe("2026-12-19");
+  });
+});
+
+describe("Time-block overlap and capacity", () => {
+  const existing = [
+    {
+      id: "t1",
+      title: "Morning Quran",
+      scheduledStartAt: "2026-12-18T05:30:00.000Z",
+      scheduledEndAt: "2026-12-18T06:00:00.000Z",
+    },
+  ];
+
+  it("detects overlapping blocks and allows adjacent blocks", () => {
+    const overlap = findOverlappingTimeBlock(
+      "2026-12-18T05:45:00.000Z",
+      "2026-12-18T06:30:00.000Z",
+      existing,
+    );
+    expect(overlap?.id).toBe("t1");
+
+    const adjacent = findOverlappingTimeBlock(
+      "2026-12-18T06:00:00.000Z",
+      "2026-12-18T06:30:00.000Z",
+      existing,
+    );
+    expect(adjacent).toBeNull();
+
+    const selfReschedule = findOverlappingTimeBlock(
+      "2026-12-18T05:45:00.000Z",
+      "2026-12-18T06:15:00.000Z",
+      existing,
+      "t1",
+    );
+    expect(selfReschedule).toBeNull();
+  });
+
+  it("computes daily capacity utilization", () => {
+    const cap = calculateDailyCapacity(existing, "06:00", "22:00");
+    expect(cap.plannedMinutes).toBe(30);
+    expect(cap.availableMinutes).toBe(960);
+    expect(cap.utilizationPercent).toBe(3);
+  });
+});
+
+describe("Habit cadence and adherence", () => {
+  it("excludes rest days and not_applicable from selected_days denominator", () => {
+    // Mon (1), Wed (3), Fri (5) in week 2026-12-14 .. 2026-12-20
+    const habit = {
+      cadenceType: "selected_days" as const,
+      cadenceConfig: { weekdays: [1, 3, 5] },
+      targetPerPeriod: 1,
+      activeFrom: "2026-12-14",
+      activeUntil: null,
+    };
+
+    expect(isHabitScheduledOnDate(habit, "2026-12-14")).toBe(true); // Mon
+    expect(isHabitScheduledOnDate(habit, "2026-12-15")).toBe(false); // Tue (rest)
+
+    const adherence = calculateHabitAdherence(
+      habit,
+      [
+        { scheduledFor: "2026-12-14", status: "completed" },
+        { scheduledFor: "2026-12-16", status: "not_applicable" },
+        { scheduledFor: "2026-12-18", status: "partial" },
+      ],
+      "2026-12-14",
+      "2026-12-20",
+    );
+
+    // 3 scheduled days - 1 not_applicable = 2 eligible; 1 completed + 0.5 partial = 75%
+    expect(adherence.eligibleCount).toBe(2);
+    expect(adherence.adherencePercent).toBe(75);
+  });
+
+  it("scores times_per_week habits against weekly session target", () => {
+    const habit = {
+      cadenceType: "times_per_week" as const,
+      cadenceConfig: {},
+      targetPerPeriod: 3,
+      activeFrom: "2026-12-14",
+      activeUntil: null,
+    };
+
+    const adherence = calculateHabitAdherence(
+      habit,
+      [
+        { scheduledFor: "2026-12-14", status: "completed" },
+        { scheduledFor: "2026-12-16", status: "completed" },
+        { scheduledFor: "2026-12-18", status: "completed" },
+      ],
+      "2026-12-14",
+      "2026-12-20",
+    );
+
+    expect(adherence.eligibleCount).toBe(3);
+    expect(adherence.adherencePercent).toBe(100);
+    expect(buildOccurrenceKey("times_per_week", "2026-12-18")).toBe(
+      "2026-W51:2026-12-18",
+    );
+  });
+});

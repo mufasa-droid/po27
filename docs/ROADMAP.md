@@ -1,7 +1,7 @@
 # Development Roadmap
 
 Status at project creation: **Planning complete; implementation not started.**
-Current status: **Phase 3 complete; ready for Phase 4.**
+Current status: **Phase 4 complete; ready for Phase 5.**
 
 ## Phase 0 — Product and technical foundation
 Deliverables:
@@ -62,7 +62,7 @@ Exit criteria:
 - Validation and ownership checks are tested.
 - Goal progress is based on persisted records.
 
-## Phase 4 — Planner and habit engine
+## Phase 4 — Planner and habit engine ✅ Complete
 Deliverables:
 - Day/week planner.
 - Time blocks and recurring tasks.

@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, X } from "lucide-react";
+import { Bell, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { PRIMARY_NAV_ITEMS } from "@/lib/navigation";
 import { Badge } from "@/components/ui/badge";
 import { NavIcon } from "./nav-icon";
+
+export interface ShellNotification {
+  id: string;
+  title: string;
+  body: string;
+  readAt: string | null;
+}
 
 const MOBILE_BOTTOM_HREFS = new Set([
   "/",
@@ -29,6 +36,8 @@ export interface AppShellProps {
   userEmail?: string | null;
   authEnabled?: boolean;
   signOutAction?: () => Promise<void>;
+  notifications?: readonly ShellNotification[];
+  markNotificationReadAction?: (notificationId: string) => Promise<void>;
 }
 
 export function AppShell({
@@ -36,9 +45,14 @@ export function AppShell({
   userEmail,
   authEnabled = false,
   signOutAction,
+  notifications = [],
+  markNotificationReadAction,
 }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [isPendingRead, startReadTransition] = useTransition();
+  const unreadCount = notifications.filter((n) => !n.readAt).length;
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -117,9 +131,68 @@ export function AppShell({
           <div className="border-t border-[var(--border-subtle)] px-5 py-4">
             {authEnabled && userEmail ? (
               <div className="space-y-2.5">
-                <p className="truncate text-xs font-medium text-[var(--text-primary)]">
-                  {userEmail}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                    {userEmail}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label={`In-app reminders (${unreadCount} unread)`}
+                    aria-expanded={remindersOpen}
+                    onClick={() => setRemindersOpen((prev) => !prev)}
+                    className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                    {unreadCount > 0 ? (
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono text-[10px] text-[var(--text-on-accent)]">
+                        {unreadCount}
+                      </span>
+                    ) : null}
+                  </button>
+                </div>
+                {remindersOpen ? (
+                  <div
+                    role="region"
+                    aria-label="In-app reminders"
+                    className="max-h-48 space-y-2 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5"
+                  >
+                    {notifications.length === 0 ? (
+                      <p className="text-xs text-[var(--text-muted)]">
+                        No reminders yet.
+                      </p>
+                    ) : (
+                      notifications.map((item) => (
+                        <div
+                          key={item.id}
+                          className="space-y-1 border-b border-[var(--border-subtle)] pb-2 last:border-none last:pb-0"
+                        >
+                          <p className="text-xs font-medium text-[var(--text-primary)]">
+                            {item.title}
+                          </p>
+                          {item.body ? (
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              {item.body}
+                            </p>
+                          ) : null}
+                          {!item.readAt && markNotificationReadAction ? (
+                            <button
+                              type="button"
+                              disabled={isPendingRead}
+                              onClick={() =>
+                                startReadTransition(async () => {
+                                  await markNotificationReadAction(item.id);
+                                })
+                              }
+                              className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+                            >
+                              Mark read
+                            </button>
+                          ) : null}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : null}
                 <form action={signOutAction}>
                   <button
                     type="submit"
