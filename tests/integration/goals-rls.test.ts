@@ -159,6 +159,6 @@ describe.skipIf(!hasLiveSupabase)(
         expect(res.error).toBeNull();
         expect(res.data?.status).toBe(nextStatus);
       }
-    });
+    }, 20_000);
   },
 );

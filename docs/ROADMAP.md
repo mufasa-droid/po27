@@ -1,7 +1,7 @@
 # Development Roadmap
 
 Status at project creation: **Planning complete; implementation not started.**
-Current status: **Phase 2 complete; ready for Phase 3.**
+Current status: **Phase 3 complete; ready for Phase 4.**
 
 ## Phase 0 — Product and technical foundation
 Deliverables:
@@ -48,7 +48,7 @@ Exit criteria:
 - Secrets are server-only.
 - Migrations can be applied from a clean database.
 
-## Phase 3 — Goals, milestones and tasks
+## Phase 3 — Goals, milestones and tasks ✅ Complete
 Deliverables:
 - Life domains.
 - Vision/programme.

@@ -106,6 +106,6 @@ describe.skipIf(!hasLiveSupabase)(
         entity_id: userAId,
       });
       expect(auditInsert.error).not.toBeNull();
-    });
+    }, 15_000);
   },
 );
