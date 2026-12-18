@@ -1,7 +1,7 @@
 # Development Roadmap
 
 Status at project creation: **Planning complete; implementation not started.**
-Current status: **Phase 4 complete; ready for Phase 5.**
+Current status: **Phase 8 (Core Web MVP) complete; optional Phases 9–10 deferred until approved.**
 
 ## Phase 0 — Product and technical foundation
 Deliverables:
@@ -76,7 +76,7 @@ Exit criteria:
 - Recurrence works in user's timezone.
 - Rest days and non-scheduled days are not counted as failures.
 
-## Phase 5 — Analytics and reviews
+## Phase 5 — Analytics and reviews ✅ Complete
 Deliverables:
 - Daily reflection.
 - Weekly/monthly reviews.
@@ -89,7 +89,7 @@ Exit criteria:
 - Missing data is distinguished from zero activity.
 - Charts match source records.
 
-## Phase 6 — AI Coach
+## Phase 6 — AI Coach ✅ Complete
 Deliverables:
 - Provider adapter.
 - Context selection and redaction.
@@ -105,7 +105,7 @@ Exit criteria:
 - Schema validation and safety tests pass.
 - User can opt out of AI context use.
 
-## Phase 7 — Notification channels
+## Phase 7 — Notification channels ✅ Complete
 Deliverables:
 - Web Push subscription and delivery.
 - Email provider integration.
@@ -119,7 +119,7 @@ Exit criteria:
 - Failure and unsubscribe flows work.
 - WhatsApp remains disabled unless separately approved.
 
-## Phase 8 — Polish, PWA and operational readiness
+## Phase 8 — Polish, PWA and operational readiness ✅ Complete
 Deliverables:
 - PWA installability.
 - Offline-friendly read experience where practical.

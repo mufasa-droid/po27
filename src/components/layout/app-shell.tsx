@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LogOut, Menu, X } from "lucide-react";
+import { Bell, LogOut, Menu, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { PRIMARY_NAV_ITEMS } from "@/lib/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +38,7 @@ export interface AppShellProps {
   signOutAction?: () => Promise<void>;
   notifications?: readonly ShellNotification[];
   markNotificationReadAction?: (notificationId: string) => Promise<void>;
+  assistantPanel?: ReactNode;
 }
 
 export function AppShell({
@@ -47,23 +48,26 @@ export function AppShell({
   signOutAction,
   notifications = [],
   markNotificationReadAction,
+  assistantPanel,
 }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [isPendingRead, startReadTransition] = useTransition();
   const unreadCount = notifications.filter((n) => !n.readAt).length;
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen && !assistantOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileMenuOpen(false);
+        setAssistantOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, assistantOpen]);
 
   const mobileBottomItems = PRIMARY_NAV_ITEMS.filter((item) =>
     MOBILE_BOTTOM_HREFS.has(item.href),
@@ -150,6 +154,17 @@ export function AppShell({
                     ) : null}
                   </button>
                 </div>
+                {assistantPanel ? (
+                  <button
+                    type="button"
+                    aria-expanded={assistantOpen}
+                    onClick={() => setAssistantOpen((prev) => !prev)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary)] hover:opacity-90"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Assistant Panel
+                  </button>
+                ) : null}
                 {remindersOpen ? (
                   <div
                     role="region"
@@ -333,6 +348,45 @@ export function AppShell({
           >
             {children}
           </main>
+
+          {/* Optional collapsible Assistant Side Panel */}
+          {assistantPanel && assistantOpen ? (
+            <div className="fixed inset-0 z-40">
+              <div
+                className="fixed inset-0 bg-black/20"
+                aria-hidden="true"
+                onClick={() => setAssistantOpen(false)}
+              />
+              <aside
+                role="dialog"
+                aria-modal="true"
+                aria-label="Assistant side panel"
+                className="fixed inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-canvas)] shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      Assistant
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Drafts schedules &amp; reminders for your approval
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close assistant panel"
+                    onClick={() => setAssistantOpen(false)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-5">
+                  {assistantPanel}
+                </div>
+              </aside>
+            </div>
+          ) : null}
 
           {/* Compact mobile bottom bar */}
           <nav

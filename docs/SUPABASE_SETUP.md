@@ -27,6 +27,9 @@ Run the migration files in `supabase/migrations/` in chronological order:
 2. `supabase/migrations/202612170002_grant_authenticated_table_privileges.sql`
 3. `supabase/migrations/202612170003_goals_milestones_tasks.sql`
 4. `supabase/migrations/202612180001_planner_habits_notifications.sql`
+5. `supabase/migrations/202612180002_activity_logs_and_reflections.sql`
+6. `supabase/migrations/202612180003_ai_coach_recommendations.sql`
+7. `supabase/migrations/202612180004_notification_channels.sql`
 
 ## 3. Run the development seed (optional, non-production only)
 

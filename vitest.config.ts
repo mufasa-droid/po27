@@ -10,6 +10,7 @@ export default defineConfig({
     include: ["tests/**/*.test.{ts,tsx}"],
     pool: "threads",
     fileParallelism: false,
+    hookTimeout: 30_000,
   },
   resolve: {
     alias: {

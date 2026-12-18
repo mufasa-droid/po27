@@ -38,3 +38,26 @@ export function getAllowedEmails(): string[] {
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean);
 }
+
+/**
+ * Returns server-side AI provider configuration.
+ * Defaults to the local deterministic mock provider until an external provider is approved.
+ */
+export function getAiConfig(): {
+  provider: "mock" | "openai_compatible";
+  apiKey: string | undefined;
+  model: string;
+} {
+  const rawProvider = (process.env.AI_PROVIDER ?? "mock").trim().toLowerCase();
+  const apiKey = process.env.AI_API_KEY?.trim() || undefined;
+  const provider =
+    rawProvider === "openai_compatible" && apiKey ? "openai_compatible" : "mock";
+
+  return {
+    provider,
+    apiKey,
+    model:
+      process.env.AI_MODEL?.trim() ||
+      (provider === "mock" ? "local-mock-coach-v1" : "gpt-4o-mini"),
+  };
+}

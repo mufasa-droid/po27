@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
 import { AppShell, type ShellNotification } from "@/components/layout/app-shell";
+import {
+  decideRecommendationAction,
+  runCoachAnalysisAction,
+} from "@/features/ai-coach/actions";
+import { CoachPanelContent } from "@/features/ai-coach/components/coach-panel-content";
+import {
+  getCoachWorkspaceData,
+  type CoachWorkspaceData,
+} from "@/features/ai-coach/service";
 import { signOutAction } from "@/features/auth/actions";
 import { markNotificationReadAction } from "@/features/notifications/actions";
 import { listInAppNotifications } from "@/features/notifications/service";
@@ -19,8 +28,14 @@ export default async function AuthenticatedAppLayout({
     try {
       notifications = await listInAppNotifications(user.id, 10);
     } catch {
-      // Allow shell to render gracefully before Phase 4 migration is applied.
       notifications = [];
+    }
+
+    let coachData: CoachWorkspaceData | null = null;
+    try {
+      coachData = await getCoachWorkspaceData(user.id);
+    } catch {
+      coachData = null;
     }
 
     return (
@@ -30,6 +45,16 @@ export default async function AuthenticatedAppLayout({
         signOutAction={signOutAction}
         notifications={notifications}
         markNotificationReadAction={markNotificationReadAction}
+        assistantPanel={
+          coachData ? (
+            <CoachPanelContent
+              data={coachData}
+              runCoachAnalysisAction={runCoachAnalysisAction}
+              decideRecommendationAction={decideRecommendationAction}
+              compact
+            />
+          ) : undefined
+        }
       >
         {children}
       </AppShell>
