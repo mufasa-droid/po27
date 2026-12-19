@@ -3,43 +3,35 @@ import { getGoalsWorkspaceData } from "@/features/goals/service";
 import { getHabitsWorkspaceData } from "@/features/habits/service";
 import { getPlannerWorkspaceData } from "@/features/planning/service";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { addDaysToDateKey, getLocalDateKey } from "@/lib/time/timezone";
+import {
+  computeLifeBalanceSummary,
+  computeWeeklyCompletionSeries,
+  getTimeOfDayGreeting,
+  type LifeBalanceSummary,
+  type WeeklyCompletionPoint,
+} from "./metrics";
 
 export interface LiveOverviewData {
-  displayName: string;
+  greeting: string;
+  formattedDate: string;
   timeZone: string;
   todayDateKey: string;
-  todayCapacity: {
-    plannedMinutes: number;
-    availableMinutes: number;
-    utilizationPercent: number;
+  kpis: {
+    momentumScore: number | null;
+    activeGoalsCount: number;
+    totalGoalsCount: number;
+    habitConsistencyPercent: number | null;
+    focusHours7d: number;
   };
+  weeklyCompletion: WeeklyCompletionPoint[];
+  lifeBalance: LifeBalanceSummary;
   todayBlocks: Array<{
     id: string;
+    goalId: string | null;
     title: string;
     status: string;
-    localTimeRange: string | null;
-    estimatedMinutes: number | null;
-  }>;
-  habits: Array<{
-    id: string;
-    title: string;
-    cadenceType: string;
-    scheduledToday: boolean;
-    todayStatus: string | null;
-  }>;
-  goals: Array<{
-    id: string;
-    title: string;
-    domainName: string;
-    status: string;
-    progressSummary: string;
-  }>;
-  upcomingMilestones: Array<{
-    id: string;
-    goalId: string;
-    goalTitle: string;
-    title: string;
-    dueDate: string;
+    startTimeLabel: string | null;
   }>;
   latestCoachNote: {
     title: string;
@@ -53,7 +45,7 @@ export async function getLiveOverviewData(
 ): Promise<LiveOverviewData> {
   const supabase = await createSupabaseServerClient();
 
-  const [profileRes, planner, habitsData, goalsData, coachRes] =
+  const [profileRes, planner, habitsData, goalsData, allTasksRes, logsRes, coachRes] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -64,6 +56,15 @@ export async function getLiveOverviewData(
       getHabitsWorkspaceData(userId),
       getGoalsWorkspaceData(userId),
       supabase
+        .from("tasks")
+        .select("status, scheduled_start_at, occurrence_date, recurrence_rule")
+        .eq("user_id", userId)
+        .is("recurrence_rule", null),
+      supabase
+        .from("activity_logs")
+        .select("duration_minutes, started_at, created_at")
+        .eq("user_id", userId),
+      supabase
         .from("recommendations")
         .select("title, explanation, status")
         .eq("user_id", userId)
@@ -72,57 +73,111 @@ export async function getLiveOverviewData(
         .maybeSingle(),
     ]);
 
+  const timeZone = planner.timeZone;
+  const todayDateKey = planner.todayDateKey;
+  const displayName = profileRes.data?.display_name?.trim() || "";
+  const greeting = getTimeOfDayGreeting(timeZone, displayName);
+
+  const formattedDate = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  })
+    .format(new Date())
+    .toUpperCase();
+
+  const taskInputs = (allTasksRes.data ?? []).map((row) => ({
+    localDateKey: row.scheduled_start_at
+      ? getLocalDateKey(new Date(row.scheduled_start_at), timeZone)
+      : (row.occurrence_date as string | null),
+    status: row.status as
+      | "inbox"
+      | "planned"
+      | "in_progress"
+      | "completed"
+      | "cancelled",
+  }));
+
+  const weeklyCompletion = computeWeeklyCompletionSeries(
+    taskInputs,
+    todayDateKey,
+    12,
+  );
+
+  // 7-day habit consistency average
+  const measuredHabits = habitsData.habits
+    .map((h) => h.adherence7d.adherencePercent)
+    .filter((v): v is number => v !== null);
+  const habitConsistencyPercent =
+    measuredHabits.length > 0
+      ? Math.round(
+          measuredHabits.reduce((sum, v) => sum + v, 0) / measuredHabits.length,
+        )
+      : null;
+
+  // 7-day focus hours from activity_logs
+  const windowStart7d = addDaysToDateKey(todayDateKey, -6);
+  const loggedMinutes7d = (logsRes.data ?? []).reduce((sum, row) => {
+    const dk = getLocalDateKey(
+      new Date(row.started_at ?? row.created_at),
+      timeZone,
+    );
+    if (dk >= windowStart7d && dk <= todayDateKey) {
+      return sum + (row.duration_minutes ?? 0);
+    }
+    return sum;
+  }, 0);
+  const focusHours7d = Math.round((loggedMinutes7d / 60) * 10) / 10;
+
+  // Momentum score: average of latest week task completion & 7d habit consistency (when measured)
+  const currentWeekPct =
+    weeklyCompletion[weeklyCompletion.length - 1]?.completionPercent ?? null;
+  const momentumParts = [currentWeekPct, habitConsistencyPercent].filter(
+    (v): v is number => v !== null,
+  );
+  const momentumScore =
+    momentumParts.length > 0
+      ? Math.round(
+          momentumParts.reduce((sum, v) => sum + v, 0) / momentumParts.length,
+        )
+      : null;
+
+  const activeGoals = goalsData.goals.filter((g) => g.status === "active");
+  const lifeBalance = computeLifeBalanceSummary(
+    goalsData.domains,
+    goalsData.goals.map((g) => ({
+      domainId: g.domainId,
+      progressPercent: g.progress.percent,
+    })),
+  );
+
   const todayBlocks = planner.scheduledBlocks
-    .filter((b) => b.localDateKey === planner.todayDateKey)
+    .filter((b) => b.localDateKey === todayDateKey)
+    .slice(0, 6)
     .map((b) => ({
       id: b.id,
+      goalId: b.goalId,
       title: b.title,
       status: b.status,
-      localTimeRange: b.localTimeRange,
-      estimatedMinutes: b.estimatedMinutes,
+      startTimeLabel: b.localTimeRange?.split("–")[0]?.trim() ?? null,
     }));
-
-  const activeGoals = goalsData.goals
-    .filter((g) => g.status === "active")
-    .slice(0, 4)
-    .map((g) => ({
-      id: g.id,
-      title: g.title,
-      domainName: g.domainName,
-      status: g.status,
-      progressSummary: g.progress.summary,
-    }));
-
-  const upcomingMilestones = goalsData.goals
-    .flatMap((g) =>
-      g.milestones
-        .filter((m) => m.status !== "completed" && m.status !== "skipped" && m.dueDate)
-        .map((m) => ({
-          id: m.id,
-          goalId: g.id,
-          goalTitle: g.title,
-          title: m.title,
-          dueDate: m.dueDate!,
-        })),
-    )
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    .slice(0, 3);
 
   return {
-    displayName: profileRes.data?.display_name || "",
-    timeZone: planner.timeZone,
-    todayDateKey: planner.todayDateKey,
-    todayCapacity: planner.todayCapacity,
+    greeting,
+    formattedDate,
+    timeZone,
+    todayDateKey,
+    kpis: {
+      momentumScore,
+      activeGoalsCount: activeGoals.length,
+      totalGoalsCount: goalsData.goals.length,
+      habitConsistencyPercent,
+      focusHours7d,
+    },
+    weeklyCompletion,
+    lifeBalance,
     todayBlocks,
-    habits: habitsData.habits.slice(0, 5).map((h) => ({
-      id: h.id,
-      title: h.title,
-      cadenceType: h.cadenceType,
-      scheduledToday: h.scheduledToday,
-      todayStatus: h.todayStatus,
-    })),
-    goals: activeGoals,
-    upcomingMilestones,
     latestCoachNote: coachRes.data
       ? {
           title: coachRes.data.title,

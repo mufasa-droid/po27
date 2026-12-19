@@ -1,247 +1,280 @@
+"use client";
+
+import { useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarClock } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
+import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { setTaskStatusAction } from "@/features/goals/actions";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  LifeBalanceRadarSvg,
+  MomentumRingSvg,
+  WeeklyCompletionChartSvg,
+} from "./components/overview-charts";
 import type { LiveOverviewData } from "./service";
 
 export function LiveOverviewDashboard({ data }: { data: LiveOverviewData }) {
-  const greeting = data.displayName
-    ? `Welcome back, ${data.displayName}`
-    : "Plan deliberately. Act consistently.";
+  const [isPending, startTransition] = useTransition();
+
+  const latestWeekPct =
+    data.weeklyCompletion[data.weeklyCompletion.length - 1]
+      ?.completionPercent ?? null;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow={`${data.todayDateKey} · ${data.timeZone}`}
-        title={greeting}
-        description="Your daily workspace for today's plan, habits, active goals, and upcoming milestones."
-      />
+      {/* Header: Date Eyebrow, Greeting, New reflection CTA */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+            {data.formattedDate}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.75rem]">
+            {data.greeting}
+          </h1>
+        </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Today's plan */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-            <div>
-              <CardTitle>Today&apos;s Plan</CardTitle>
-              <CardDescription>
-                {data.todayCapacity.plannedMinutes}m planned of{" "}
-                {data.todayCapacity.availableMinutes}m focus capacity (
-                {data.todayCapacity.utilizationPercent}%)
-              </CardDescription>
-            </div>
-            <Link
-              href="/planner"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
-            >
-              Open Planner
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </CardHeader>
-          <CardContent>
-            {data.todayBlocks.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                No time blocks scheduled for today yet.
+        <Link
+          href="/journal"
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-sm font-medium text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-hover)]"
+        >
+          New reflection
+        </Link>
+      </div>
+
+      {/* Top Row: 4 KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 1. Momentum */}
+        <Card className="p-5">
+          <div className="flex items-center gap-4">
+            <MomentumRingSvg percent={data.kpis.momentumScore} />
+            <div className="min-w-0">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                Momentum
               </p>
-            ) : (
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {data.todayBlocks.map((block) => (
-                  <li
-                    key={block.id}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs text-[var(--text-muted)]">
-                        {block.localTimeRange}
-                      </p>
-                      <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                        {block.title}
-                      </p>
-                    </div>
-                    <Badge
-                      tone={block.status === "completed" ? "success" : "accent"}
-                    >
-                      {block.status}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
+              <p className="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                {data.kpis.momentumScore !== null
+                  ? data.kpis.momentumScore
+                  : "—"}
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                {data.kpis.momentumScore !== null
+                  ? "7-day task & habit index"
+                  : "No 7d activity yet"}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        {/* 2. Goals */}
+        <Card className="p-5">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Active Goals
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {data.kpis.activeGoalsCount} / {data.kpis.totalGoalsCount}
+          </p>
+          <div className="mt-2">
+            <Badge tone="accent">Vision 2027</Badge>
+          </div>
+        </Card>
+
+        {/* 3. Habit Consistency */}
+        <Card className="p-5">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Habit Consistency
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {data.kpis.habitConsistencyPercent !== null
+              ? `${data.kpis.habitConsistencyPercent}%`
+              : "—"}
+          </p>
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
+            {data.kpis.habitConsistencyPercent !== null
+              ? "Last 7 scheduled days"
+              : "No check-ins yet"}
+          </p>
+        </Card>
+
+        {/* 4. Focus Hours */}
+        <Card className="p-5">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Focus Hours
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {data.kpis.focusHours7d}h
+          </p>
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
+            Logged in past 7 days
+          </p>
+        </Card>
+      </div>
+
+      {/* Middle Row: 12-Week Completion Chart + Life Balance Radar */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Weekly Completion · 12 Weeks
+            </CardTitle>
+            <Badge tone="accent">
+              {latestWeekPct !== null ? `${latestWeekPct}% now` : "No data yet"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="pt-2">
+            <WeeklyCompletionChartSvg points={data.weeklyCompletion} />
           </CardContent>
         </Card>
 
-        {/* Habit Check-in */}
         <Card className="lg:col-span-5">
-          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-            <div>
-              <CardTitle>Habit Check-in</CardTitle>
-              <CardDescription>
-                Rest days are not counted as missed commitments.
-              </CardDescription>
-            </div>
-            <Link
-              href="/habits"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
-            >
-              All Habits
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+          <CardHeader className="pb-1">
+            <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Life Balance
+            </CardTitle>
           </CardHeader>
-          <CardContent>
-            {data.habits.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                No habits configured yet.
-              </p>
-            ) : (
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {data.habits.map((habit) => (
-                  <li
-                    key={habit.id}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                        {habit.title}
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {habit.cadenceType}
-                      </p>
-                    </div>
-                    <Badge
-                      tone={
-                        habit.todayStatus === "completed"
-                          ? "success"
-                          : habit.scheduledToday
-                            ? "accent"
-                            : "neutral"
-                      }
-                    >
-                      {habit.todayStatus ??
-                        (habit.scheduledToday ? "Due today" : "Rest day")}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <CardContent className="flex flex-col items-center justify-between gap-2 pt-1">
+            <LifeBalanceRadarSvg
+              axes={data.lifeBalance.axes}
+              hasMeasuredData={data.lifeBalance.hasMeasuredData}
+            />
+            <p className="text-center text-xs text-[var(--text-secondary)]">
+              {data.lifeBalance.hasMeasuredData &&
+              data.lifeBalance.strongestDomain &&
+              data.lifeBalance.weakestDomain ? (
+                <>
+                  Strongest{" "}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {data.lifeBalance.strongestDomain}
+                  </span>{" "}
+                  · Focus next{" "}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {data.lifeBalance.weakestDomain}
+                  </span>
+                </>
+              ) : (
+                "Complete milestones or log goal progress to populate domain balance."
+              )}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Secondary row: Goal health, Deadlines, Latest Coach Note */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-            <div>
-              <CardTitle>Active Goals</CardTitle>
-              <CardDescription>Persisted goal progress</CardDescription>
-            </div>
+      {/* Bottom Row: Today's Plan + Coach Insights */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Today&apos;s Plan
+            </CardTitle>
             <Link
-              href="/goals"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
+              href="/planner"
+              className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
             >
-              My Goals
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              Open Planner
             </Link>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {data.goals.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                No active goals yet.
-              </p>
-            ) : (
-              data.goals.map((goal) => (
-                <Link
-                  key={goal.id}
-                  href={`/goals/${goal.id}`}
-                  className="block rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 hover:border-[var(--border-strong)]"
-                >
-                  <p className="text-xs font-medium text-[var(--text-muted)]">
-                    {goal.domainName}
-                  </p>
-                  <p className="text-sm font-medium text-[var(--text-primary)]">
-                    {goal.title}
-                  </p>
-                  <p className="font-mono text-xs text-[var(--text-muted)]">
-                    {goal.progressSummary}
-                  </p>
-                </Link>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>Upcoming Milestones</CardTitle>
-            <CardDescription>Next due dates</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3.5">
-            {data.upcomingMilestones.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                No upcoming milestone deadlines.
-              </p>
-            ) : (
-              data.upcomingMilestones.map((m) => (
-                <div key={m.id} className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 font-mono text-xs text-[var(--accent-primary)]">
-                    <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{m.dueDate}</span>
-                  </div>
-                  <Link
-                    href={`/goals/${m.goalId}`}
-                    className="block text-sm font-medium text-[var(--text-primary)] hover:underline"
-                  >
-                    {m.title}
-                  </Link>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {m.goalTitle}
-                  </p>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="md:col-span-2 lg:col-span-4">
-          <CardHeader>
-            <CardTitle>Coach Note</CardTitle>
-            <CardDescription>Latest assistant recommendation</CardDescription>
-          </CardHeader>
           <CardContent>
+            {data.todayBlocks.length === 0 ? (
+              <p className="py-4 text-sm text-[var(--text-muted)]">
+                No time blocks scheduled for today yet.{" "}
+                <Link
+                  href="/planner"
+                  className="font-medium text-[var(--accent-primary)] hover:underline"
+                >
+                  Schedule a block
+                </Link>
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--border-subtle)]">
+                {data.todayBlocks.map((block) => {
+                  const isDone = block.status === "completed";
+                  return (
+                    <li
+                      key={block.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label={
+                            isDone
+                              ? `Mark ${block.title} planned`
+                              : `Mark ${block.title} completed`
+                          }
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await setTaskStatusAction(
+                                block.id,
+                                isDone ? "planned" : "completed",
+                                block.goalId,
+                              );
+                            })
+                          }
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
+                            isDone
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                              : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                          }`}
+                        >
+                          {isDone ? (
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : null}
+                        </button>
+                        <span
+                          className={`truncate text-sm ${
+                            isDone
+                              ? "text-[var(--text-muted)] line-through"
+                              : "font-medium text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {block.title}
+                        </span>
+                      </div>
+                      {block.startTimeLabel ? (
+                        <span className="shrink-0 font-mono text-xs text-[var(--text-muted)]">
+                          {block.startTimeLabel}
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader className="pb-2">
+            <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Coach Insights
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col justify-between gap-4">
             {data.latestCoachNote ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-[var(--text-primary)]">
-                    {data.latestCoachNote.title}
-                  </p>
-                  <Badge tone="neutral">{data.latestCoachNote.status}</Badge>
-                </div>
-                <p className="text-sm text-[var(--text-secondary)]">
+              <div className="space-y-2 text-sm">
+                <p className="font-medium text-[var(--text-primary)]">
+                  {data.latestCoachNote.title}
+                </p>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
                   {data.latestCoachNote.explanation}
                 </p>
               </div>
             ) : (
-              <p className="text-sm text-[var(--text-muted)]">
-                No assistant recommendations generated yet.
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                Ask the AI Coach for a weekly review or schedule proposal once
+                you have recorded tasks, habits, or reflections.
               </p>
             )}
+
+            <div>
+              <Link
+                href="/coach"
+                className="inline-flex h-9 items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-xs font-medium text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-hover)]"
+              >
+                Open AI Coach
+              </Link>
+            </div>
           </CardContent>
-          <CardFooter>
-            <Link
-              href="/coach"
-              className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
-            >
-              Open AI Coach
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </CardFooter>
         </Card>
       </div>
     </div>
