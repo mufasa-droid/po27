@@ -42,6 +42,15 @@ export interface TaskRecord {
   completedAt: string | null;
 }
 
+export interface GoalHabitSummary {
+  id: string;
+  goalId: string;
+  title: string;
+  cadenceType: "daily" | "selected_days" | "times_per_week" | "custom";
+  targetPerPeriod: number;
+  unit: string | null;
+}
+
 export interface GoalRecord {
   id: string;
   domainId: string;
@@ -67,6 +76,7 @@ export interface GoalRecord {
   status: "draft" | "active" | "paused" | "completed" | "archived";
   reviewCadence: "daily" | "weekly" | "monthly" | "quarterly";
   milestones: MilestoneRecord[];
+  habits: GoalHabitSummary[];
   progress: DerivedGoalProgress;
 }
 

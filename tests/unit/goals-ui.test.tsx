@@ -27,6 +27,10 @@ vi.mock("@/features/goals/actions", () => ({
   deleteTaskAction: vi.fn(async () => ({ ok: true })),
 }));
 
+vi.mock("@/features/habits/actions", () => ({
+  logHabitOccurrenceAction: vi.fn(async () => ({ ok: true })),
+}));
+
 const sampleWorkspace: GoalsWorkspaceData = {
   domains: [
     {
@@ -79,6 +83,16 @@ const sampleWorkspace: GoalsWorkspaceData = {
           completedAt: "2026-12-17T00:00:00Z",
         },
       ],
+      habits: [
+        {
+          id: "hab-1",
+          goalId: "goal-1",
+          title: "Go study & coding (3-5h/week)",
+          cadenceType: "times_per_week",
+          targetPerPeriod: 3,
+          unit: "hours",
+        },
+      ],
       progress: {
         source: "milestones",
         percent: 100,
@@ -103,9 +117,68 @@ const sampleWorkspace: GoalsWorkspaceData = {
 };
 
 describe("Goals UI", () => {
-  it("renders domains, active goals, and task inbox", () => {
-    render(<GoalsWorkspace data={sampleWorkspace} />);
+  it("renders Today, This Week, and Yearly Goals horizons", () => {
+    render(
+      <GoalsWorkspace
+        data={sampleWorkspace}
+        habitsData={{
+          timeZone: "Africa/Lagos",
+          todayDateKey: "2026-12-19",
+          weekDateKeys: ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
+          kpis: {
+            doneTodayCount: 0,
+            scheduledTodayCount: 1,
+            longestStreakDays: 0,
+            longestStreakHabitTitle: null,
+            consistency30dPercent: null,
+          },
+          heatmap12w: [],
+          goals: [],
+          habits: [
+            {
+              id: "hab-1",
+              goalId: "goal-1",
+              title: "Daily Quran memorisation (20-30 minutes)",
+              description: "",
+              cadenceType: "daily",
+              cadenceConfig: {},
+              targetPerPeriod: 1,
+              unit: "minutes",
+              activeFrom: "2026-12-01",
+              activeUntil: null,
+              scheduledToday: true,
+              todayStatus: null,
+              weekStatuses: {},
+              streakDays: 0,
+              adherence7d: {
+                eligibleCount: 7,
+                completedCount: 0,
+                partialCount: 0,
+                skippedCount: 0,
+                adherencePercent: 0,
+                denominatorLabel: "0 of 7",
+              },
+              adherence30d: {
+                eligibleCount: 7,
+                completedCount: 0,
+                partialCount: 0,
+                skippedCount: 0,
+                adherencePercent: 0,
+                denominatorLabel: "0 of 7",
+              },
+            },
+          ],
+        }}
+      />,
+    );
 
+    // Default tab: Today
+    expect(
+      screen.getByText("Daily Quran memorisation (20-30 minutes)"),
+    ).toBeInTheDocument();
+
+    // Switch to Yearly Goals
+    fireEvent.click(screen.getByRole("tab", { name: "Yearly Goals" }));
     expect(screen.getByText("Vision 2027")).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
@@ -114,8 +187,8 @@ describe("Goals UI", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("✓ Specific")).toBeInTheDocument();
     expect(
-      screen.getByText("Read Go concurrency chapter"),
-    ).toBeInTheDocument();
+      screen.getAllByText("Read Go concurrency chapter"),
+    ).toHaveLength(2);
   });
 
   it("triggers lifecycle actions on GoalDetailView", async () => {

@@ -5,6 +5,7 @@ import { deriveGoalProgress } from "./progress";
 import type {
   AuditEventSummary,
   GoalDetailData,
+  GoalHabitSummary,
   GoalRecord,
   GoalsWorkspaceData,
   LifeDomainRecord,
@@ -24,7 +25,7 @@ export async function getGoalsWorkspaceData(
 ): Promise<GoalsWorkspaceData> {
   const supabase = await createSupabaseServerClient();
 
-  const [domainsRes, visionsRes, goalsRes, milestonesRes, tasksRes] =
+  const [domainsRes, visionsRes, goalsRes, milestonesRes, tasksRes, habitsRes] =
     await Promise.all([
       supabase
         .from("life_domains")
@@ -54,6 +55,12 @@ export async function getGoalsWorkspaceData(
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("habits")
+        .select("id, goal_id, title, cadence_type, target_per_period, unit")
+        .eq("user_id", userId)
+        .not("goal_id", "is", null)
+        .order("created_at", { ascending: true }),
     ]);
 
   if (domainsRes.error) throw new Error(domainsRes.error.message);
@@ -61,6 +68,7 @@ export async function getGoalsWorkspaceData(
   if (goalsRes.error) throw new Error(goalsRes.error.message);
   if (milestonesRes.error) throw new Error(milestonesRes.error.message);
   if (tasksRes.error) throw new Error(tasksRes.error.message);
+  if (habitsRes.error) throw new Error(habitsRes.error.message);
 
   const domains: LifeDomainRecord[] = (domainsRes.data ?? []).map((row) => ({
     id: row.id,
@@ -99,8 +107,25 @@ export async function getGoalsWorkspaceData(
     milestonesByGoal.set(row.goal_id, existing);
   }
 
+  const habitsByGoal = new Map<string, GoalHabitSummary[]>();
+  for (const row of habitsRes.data ?? []) {
+    if (!row.goal_id) continue;
+    const item: GoalHabitSummary = {
+      id: row.id,
+      goalId: row.goal_id,
+      title: row.title,
+      cadenceType: row.cadence_type,
+      targetPerPeriod: row.target_per_period,
+      unit: row.unit,
+    };
+    const existing = habitsByGoal.get(row.goal_id) ?? [];
+    existing.push(item);
+    habitsByGoal.set(row.goal_id, existing);
+  }
+
   const goals: GoalRecord[] = (goalsRes.data ?? []).map((row) => {
     const milestones = milestonesByGoal.get(row.id) ?? [];
+    const habits = habitsByGoal.get(row.id) ?? [];
     const targetValue = toNum(row.target_value);
     const currentValue = toNum(row.current_value);
     const baselineValue = toNum(row.baseline_value);
@@ -124,6 +149,7 @@ export async function getGoalsWorkspaceData(
       status: row.status,
       reviewCadence: row.review_cadence,
       milestones,
+      habits,
       progress: deriveGoalProgress({
         metricType: row.metric_type,
         status: row.status,

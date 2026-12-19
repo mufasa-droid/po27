@@ -452,6 +452,53 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
         </CardContent>
       </Card>
 
+      {/* Daily & Weekly Habits Breakdown */}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Daily &amp; Weekly Habits
+            </CardTitle>
+            <CardDescription>
+              Recurring routines driving this goal forward.
+            </CardDescription>
+          </div>
+          <Link
+            href="/habits"
+            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            Open Habits
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {goal.habits.length === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">
+              No habits linked to this goal yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {goal.habits.map((h) => (
+                <li
+                  key={h.id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                >
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {h.title}
+                  </span>
+                  <Badge tone="accent">
+                    {h.cadenceType === "times_per_week"
+                      ? `${h.targetPerPeriod}x / week`
+                      : h.cadenceType === "custom"
+                        ? "monthly"
+                        : h.cadenceType}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Milestones */}
       <Card>
         <CardHeader>
