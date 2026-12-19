@@ -90,8 +90,22 @@ async function materializeRecurringTasksForDates(
     const rule = template.recurrence_rule as RecurrenceRule | null;
     if (!rule || !rule.frequency || !rule.startTime) continue;
 
+    const { data: existingRows } = await supabase
+      .from("tasks")
+      .select("occurrence_date")
+      .eq("user_id", userId)
+      .eq("parent_task_id", template.id)
+      .in("occurrence_date", [...dateKeys]);
+
+    const existingDates = new Set(
+      (existingRows ?? [])
+        .map((r) => r.occurrence_date as string | null)
+        .filter((d): d is string => Boolean(d)),
+    );
+
     for (const dateKey of dateKeys) {
       if (!shouldOccurOnDate(rule, dateKey)) continue;
+      if (existingDates.has(dateKey)) continue;
 
       const startIso = localDateTimeToUtcIso(dateKey, rule.startTime, timeZone);
       const endHHMM = addMinutesToTime(
@@ -100,30 +114,24 @@ async function materializeRecurringTasksForDates(
       );
       const endIso = localDateTimeToUtcIso(dateKey, endHHMM, timeZone);
 
-      const { error: upsertError } = await supabase.from("tasks").upsert(
-        {
-          user_id: userId,
-          goal_id: template.goal_id,
-          parent_task_id: template.id,
-          title: template.title,
-          description: template.description ?? "",
-          status: "planned",
-          priority: template.priority,
-          estimated_minutes:
-            rule.durationMinutes || template.estimated_minutes || 30,
-          scheduled_start_at: startIso,
-          scheduled_end_at: endIso,
-          occurrence_date: dateKey,
-        },
-        {
-          onConflict: "parent_task_id,occurrence_date",
-          ignoreDuplicates: true,
-        },
-      );
+      const { error: insertError } = await supabase.from("tasks").insert({
+        user_id: userId,
+        goal_id: template.goal_id,
+        parent_task_id: template.id,
+        title: template.title,
+        description: template.description ?? "",
+        status: "planned",
+        priority: template.priority,
+        estimated_minutes:
+          rule.durationMinutes || template.estimated_minutes || 30,
+        scheduled_start_at: startIso,
+        scheduled_end_at: endIso,
+        occurrence_date: dateKey,
+      });
 
-      if (upsertError) {
+      if (insertError && insertError.code !== "23505") {
         throw new Error(
-          `Failed to materialize recurring task: ${upsertError.message}`,
+          `Failed to materialize recurring task: ${insertError.message}`,
         );
       }
     }
