@@ -1,6 +1,6 @@
 import "server-only";
-import { recordAuditEvent } from "@/lib/audit/logger";
 import { createInAppReminder } from "@/features/notifications/service";
+import { recordAuditEvent } from "@/lib/audit/logger";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   addDaysToDateKey,
@@ -18,6 +18,11 @@ import {
   isHabitScheduledOnDate,
   type CadenceType,
 } from "./cadence";
+import {
+  compute12WeekHabitHeatmap,
+  computeHabitStreakDays,
+  type HeatmapCell,
+} from "./streaks";
 
 export interface HabitWithAdherence {
   id: string;
@@ -33,13 +38,23 @@ export interface HabitWithAdherence {
   scheduledToday: boolean;
   todayStatus: OccurrenceStatus | null;
   weekStatuses: Record<string, OccurrenceStatus | null>;
+  streakDays: number;
   adherence7d: HabitAdherenceResult;
+  adherence30d: HabitAdherenceResult;
 }
 
 export interface HabitsWorkspaceData {
   timeZone: string;
   todayDateKey: string;
   weekDateKeys: string[];
+  kpis: {
+    doneTodayCount: number;
+    scheduledTodayCount: number;
+    longestStreakDays: number;
+    longestStreakHabitTitle: string | null;
+    consistency30dPercent: number | null;
+  };
+  heatmap12w: HeatmapCell[];
   habits: HabitWithAdherence[];
   goals: Array<{ id: string; title: string }>;
 }
@@ -77,12 +92,9 @@ export async function getHabitsWorkspaceData(
     "monday") as WeekStartsOn;
   const todayDateKey = getLocalDateKey(new Date(), timeZone);
   const weekDateKeys = getWeekDateKeys(todayDateKey, weekStartsOn);
-  const windowStart = addDaysToDateKey(todayDateKey, -6);
-
-  const queryStart =
-    weekDateKeys[0] && weekDateKeys[0] < windowStart
-      ? weekDateKeys[0]
-      : windowStart;
+  const window7dStart = addDaysToDateKey(todayDateKey, -6);
+  const window30dStart = addDaysToDateKey(todayDateKey, -29);
+  const queryStart = addDaysToDateKey(todayDateKey, -89);
 
   const { data: occRows, error: occError } = await supabase
     .from("habit_occurrences")
@@ -108,6 +120,18 @@ export async function getHabitsWorkspaceData(
     occByHabit.set(row.habit_id, list);
   }
 
+  const heatmapInputs: Array<{
+    id: string;
+    def: {
+      cadenceType: CadenceType;
+      cadenceConfig: { weekdays?: number[]; intervalDays?: number };
+      targetPerPeriod: number;
+      activeFrom: string;
+      activeUntil: string | null;
+    };
+    occurrences: Array<{ scheduledFor: string; status: OccurrenceStatus }>;
+  }> = [];
+
   const habits: HabitWithAdherence[] = (habitsRes.data ?? []).map((row) => {
     const cadenceType = row.cadence_type as CadenceType;
     const cadenceConfig = (row.cadence_config ?? {}) as {
@@ -132,6 +156,8 @@ export async function getHabitsWorkspaceData(
       activeUntil: row.active_until,
     };
 
+    heatmapInputs.push({ id: row.id, def, occurrences });
+
     return {
       id: row.id,
       goalId: row.goal_id,
@@ -146,19 +172,60 @@ export async function getHabitsWorkspaceData(
       scheduledToday: isHabitScheduledOnDate(def, todayDateKey),
       todayStatus: byDate.get(todayDateKey) ?? null,
       weekStatuses,
+      streakDays: computeHabitStreakDays(def, occurrences, todayDateKey),
       adherence7d: calculateHabitAdherence(
         def,
         occurrences,
-        windowStart,
+        window7dStart,
+        todayDateKey,
+      ),
+      adherence30d: calculateHabitAdherence(
+        def,
+        occurrences,
+        window30dStart,
         todayDateKey,
       ),
     };
   });
 
+  const scheduledTodayHabits = habits.filter((h) => h.scheduledToday);
+  const doneTodayCount = scheduledTodayHabits.filter(
+    (h) => h.todayStatus === "completed",
+  ).length;
+
+  let longestStreakDays = 0;
+  let longestStreakHabitTitle: string | null = null;
+  for (const h of habits) {
+    if (h.streakDays > longestStreakDays) {
+      longestStreakDays = h.streakDays;
+      longestStreakHabitTitle = h.title;
+    }
+  }
+
+  const measured30d = habits
+    .map((h) => h.adherence30d.adherencePercent)
+    .filter((v): v is number => v !== null);
+  const consistency30dPercent =
+    measured30d.length > 0
+      ? Math.round(
+          measured30d.reduce((sum, v) => sum + v, 0) / measured30d.length,
+        )
+      : null;
+
+  const heatmap12w = compute12WeekHabitHeatmap(heatmapInputs, todayDateKey);
+
   return {
     timeZone,
     todayDateKey,
     weekDateKeys,
+    kpis: {
+      doneTodayCount,
+      scheduledTodayCount: scheduledTodayHabits.length,
+      longestStreakDays,
+      longestStreakHabitTitle,
+      consistency30dPercent,
+    },
+    heatmap12w,
     habits,
     goals: (goalsRes.data ?? []).map((g) => ({ id: g.id, title: g.title })),
   };

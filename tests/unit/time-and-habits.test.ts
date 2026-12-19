@@ -5,6 +5,10 @@ import {
   isHabitScheduledOnDate,
 } from "@/features/habits/cadence";
 import {
+  compute12WeekHabitHeatmap,
+  computeHabitStreakDays,
+} from "@/features/habits/streaks";
+import {
   calculateDailyCapacity,
   findOverlappingTimeBlock,
 } from "@/features/planning/overlap";
@@ -150,5 +154,31 @@ describe("Habit cadence and adherence", () => {
     expect(buildOccurrenceKey("times_per_week", "2026-12-18")).toBe(
       "2026-W51:2026-12-18",
     );
+  });
+
+  it("computes active streak across rest days and builds 84-day heatmap", () => {
+    const habit = {
+      cadenceType: "selected_days" as const,
+      cadenceConfig: { weekdays: [1, 3, 5] }, // Mon, Wed, Fri
+      targetPerPeriod: 1,
+      activeFrom: "2026-12-14",
+      activeUntil: null,
+    };
+
+    const occurrences = [
+      { scheduledFor: "2026-12-14", status: "completed" as const },
+      { scheduledFor: "2026-12-16", status: "completed" as const },
+      { scheduledFor: "2026-12-18", status: "completed" as const },
+    ];
+
+    expect(computeHabitStreakDays(habit, occurrences, "2026-12-18")).toBe(3);
+
+    const heatmap = compute12WeekHabitHeatmap(
+      [{ id: "h1", def: habit, occurrences }],
+      "2026-12-18",
+    );
+    expect(heatmap).toHaveLength(84);
+    expect(heatmap[83]?.level).toBe(4);
+    expect(heatmap[0]?.level).toBe(0);
   });
 });

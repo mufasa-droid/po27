@@ -1,9 +1,8 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Check, Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +20,7 @@ import {
 import type { OccurrenceStatus } from "@/features/habits/adherence";
 import { CADENCE_TYPES } from "@/features/habits/schemas";
 import type { HabitsWorkspaceData } from "@/features/habits/service";
+import { MomentumRingSvg } from "@/features/overview/components/overview-charts";
 
 const initialState: HabitActionResult = { ok: true };
 
@@ -34,11 +34,12 @@ const WEEKDAY_OPTIONS = [
   { value: 0, label: "Sun" },
 ];
 
-const statusTone: Record<OccurrenceStatus, BadgeTone> = {
-  completed: "success",
-  partial: "info",
-  skipped: "neutral",
-  not_applicable: "neutral",
+const HEATMAP_LEVEL_CLASSES: Record<0 | 1 | 2 | 3 | 4, string> = {
+  0: "bg-[var(--bg-subtle)]",
+  1: "bg-[#dcdafc]",
+  2: "bg-[#b4aff8]",
+  3: "bg-[#7f77f0]",
+  4: "bg-[var(--accent-primary)]",
 };
 
 export function HabitsWorkspace({ data }: { data: HabitsWorkspaceData }) {
@@ -66,23 +67,35 @@ export function HabitsWorkspace({ data }: { data: HabitsWorkspaceData }) {
     });
   };
 
+  const todayRingPct =
+    data.kpis.scheduledTodayCount > 0
+      ? Math.round(
+          (data.kpis.doneTodayCount / data.kpis.scheduledTodayCount) * 100,
+        )
+      : null;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow={`Today: ${data.todayDateKey} (${data.timeZone})`}
-        title="Habits"
-        description="Track recurring routines with rest days and non-shaming consistency metrics."
-        actions={
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => setShowCreate((prev) => !prev)}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New Habit
-          </Button>
-        }
-      />
+      {/* Header matching mockup */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+            {data.habits.length} HABITS · {data.kpis.doneTodayCount} DONE TODAY
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.75rem]">
+            Habits
+          </h1>
+        </div>
+
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => setShowCreate((prev) => !prev)}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          New habit
+        </Button>
+      </div>
 
       {logError ? (
         <p role="alert" className="text-xs text-[var(--status-danger-fg)]">
@@ -247,7 +260,56 @@ export function HabitsWorkspace({ data }: { data: HabitsWorkspaceData }) {
         </Card>
       ) : null}
 
-      {/* Habits List */}
+      {/* Top Row: 3 KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Card className="p-5">
+          <div className="flex items-center gap-4">
+            <MomentumRingSvg percent={todayRingPct} />
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                Today
+              </p>
+              <p className="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                {data.kpis.doneTodayCount} / {data.kpis.scheduledTodayCount}
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Scheduled for {data.todayDateKey}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Longest Active Streak
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {data.kpis.longestStreakDays} days
+          </p>
+          <div className="mt-2">
+            <Badge tone="accent">
+              {data.kpis.longestStreakHabitTitle ?? "No streak yet"}
+            </Badge>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            30-Day Consistency
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {data.kpis.consistency30dPercent !== null
+              ? `${data.kpis.consistency30dPercent}%`
+              : "—"}
+          </p>
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
+            {data.kpis.consistency30dPercent !== null
+              ? "Scheduled occurrences only"
+              : "No 30d check-ins yet"}
+          </p>
+        </Card>
+      </div>
+
       {data.habits.length === 0 ? (
         <EmptyState
           title="No habits configured yet"
@@ -260,97 +322,173 @@ export function HabitsWorkspace({ data }: { data: HabitsWorkspaceData }) {
           }
         />
       ) : (
-        <div className="space-y-4">
-          {data.habits.map((habit) => (
-            <Card key={habit.id}>
-              <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-                <div>
-                  <CardTitle>{habit.title}</CardTitle>
-                  <CardDescription>
-                    Cadence: {habit.cadenceType}
-                    {habit.cadenceType === "times_per_week"
-                      ? ` (${habit.targetPerPeriod}x / week)`
-                      : ""}
-                    {" · "}
-                    {habit.adherence7d.denominatorLabel}
-                  </CardDescription>
-                </div>
-                <Badge
-                  tone={
-                    habit.todayStatus
-                      ? statusTone[habit.todayStatus]
-                      : habit.scheduledToday
-                        ? "accent"
-                        : "neutral"
-                  }
-                >
-                  {habit.todayStatus
-                    ? habit.todayStatus
-                    : habit.scheduledToday
-                      ? "Scheduled today"
-                      : "Rest day"}
-                </Badge>
-              </CardHeader>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Left 7 cols: Today's Habits Table */}
+          <Card className="lg:col-span-7">
+            <CardHeader className="pb-2">
+              <div className="grid grid-cols-12 items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <span className="col-span-6">Today&apos;s Habits</span>
+                <span className="col-span-3 hidden text-center sm:block">
+                  Last 7 Days
+                </span>
+                <span className="col-span-3 text-right sm:col-span-1">
+                  Streak
+                </span>
+                <span className="col-span-3 text-right sm:col-span-2">
+                  30 D
+                </span>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y divide-[var(--border-subtle)]">
+                {data.habits.map((habit) => {
+                  const isDone = habit.todayStatus === "completed";
+                  return (
+                    <li key={habit.id} className="space-y-2 py-3.5 first:pt-1 last:pb-1">
+                      <div className="grid grid-cols-12 items-center gap-2">
+                        <div className="col-span-6 flex min-w-0 items-center gap-3">
+                          <button
+                            type="button"
+                            aria-label={`Mark ${habit.title} completed`}
+                            disabled={isPending}
+                            onClick={() =>
+                              handleStatusUpdate(
+                                habit.id,
+                                data.todayDateKey,
+                                isDone ? "skipped" : "completed",
+                              )
+                            }
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
+                              isDone
+                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                                : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                            }`}
+                          >
+                            {isDone ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : null}
+                          </button>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                              {habit.title}
+                            </p>
+                            <p className="truncate text-[11px] text-[var(--text-muted)]">
+                              {habit.cadenceType}
+                              {habit.cadenceType === "times_per_week"
+                                ? ` · ${habit.targetPerPeriod}x/wk`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
 
-              <CardContent className="space-y-4">
-                {/* Today's Check-in Controls */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {(
-                    [
-                      ["completed", "Completed"],
-                      ["partial", "Partial"],
-                      ["skipped", "Skipped (Rest)"],
-                      ["not_applicable", "N/A"],
-                    ] as const
-                  ).map(([statusKey, label]) => (
-                    <Button
-                      key={statusKey}
-                      size="sm"
-                      variant={
-                        habit.todayStatus === statusKey ? "primary" : "outline"
-                      }
-                      disabled={isPending}
-                      onClick={() =>
-                        handleStatusUpdate(
-                          habit.id,
-                          data.todayDateKey,
-                          statusKey,
-                        )
-                      }
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </div>
+                        {/* Last 7 Days Dots */}
+                        <div
+                          className="col-span-3 hidden items-center justify-center gap-1 sm:flex"
+                          aria-label="Last 7 days"
+                        >
+                          {data.weekDateKeys.map((dayKey) => {
+                            const st = habit.weekStatuses[dayKey];
+                            return (
+                              <span
+                                key={dayKey}
+                                title={`${dayKey}: ${st ?? "not logged"}`}
+                                className={`h-2 w-2 rounded-full ${
+                                  st === "completed"
+                                    ? "bg-[var(--accent-primary)]"
+                                    : st === "partial"
+                                      ? "bg-[#9d96f5]"
+                                      : "bg-[var(--border-subtle)]"
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
 
-                {/* 7-Day Week Strip */}
-                <div className="grid grid-cols-7 gap-1.5">
-                  {data.weekDateKeys.map((dayKey) => {
-                    const dayStatus = habit.weekStatuses[dayKey];
-                    return (
-                      <div
-                        key={dayKey}
-                        className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1.5 text-center"
-                      >
-                        <p className="font-mono text-[10px] text-[var(--text-muted)]">
-                          {dayKey.slice(5)}
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-medium capitalize text-[var(--text-primary)]">
-                          {dayStatus ?? "—"}
-                        </p>
+                        {/* Streak */}
+                        <span className="col-span-3 text-right font-mono text-xs text-[var(--accent-primary)] sm:col-span-1">
+                          {habit.streakDays}d
+                        </span>
+
+                        {/* 30-day % */}
+                        <span className="col-span-3 text-right font-mono text-xs text-[var(--text-secondary)] sm:col-span-2">
+                          {habit.adherence30d.adherencePercent !== null
+                            ? `${habit.adherence30d.adherencePercent}%`
+                            : "—"}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
 
-                {habit.adherence7d.adherencePercent !== null ? (
-                  <p className="font-mono text-xs text-[var(--text-muted)]">
-                    7-day consistency: {habit.adherence7d.adherencePercent}%
-                  </p>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
+                      {/* Non-shaming status pills */}
+                      <div className="flex flex-wrap gap-1.5 pl-8">
+                        {(
+                          [
+                            ["completed", "Done"],
+                            ["partial", "Partial"],
+                            ["skipped", "Rest"],
+                            ["not_applicable", "N/A"],
+                          ] as const
+                        ).map(([statusKey, label]) => (
+                          <button
+                            key={statusKey}
+                            type="button"
+                            disabled={isPending}
+                            onClick={() =>
+                              handleStatusUpdate(
+                                habit.id,
+                                data.todayDateKey,
+                                statusKey,
+                              )
+                            }
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                              habit.todayStatus === statusKey
+                                ? "border-transparent bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CardContent>
+          </Card>
+
+          {/* Right 5 cols: 12-Week Consistency Heatmap */}
+          <Card className="self-start lg:col-span-5">
+            <CardHeader className="pb-2">
+              <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                Consistency · 12 Weeks
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div
+                className="grid grid-flow-col grid-rows-7 gap-1.5"
+                role="img"
+                aria-label="12-week habit consistency heatmap"
+              >
+                {data.heatmap12w.map((cell) => (
+                  <div
+                    key={cell.dateKey}
+                    title={`${cell.dateKey}: ${cell.completedCount}/${cell.scheduledCount} completed`}
+                    className={`aspect-square w-full rounded-[4px] ${HEATMAP_LEVEL_CLASSES[cell.level]}`}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                <span>Less</span>
+                {([0, 1, 2, 3, 4] as const).map((lvl) => (
+                  <span
+                    key={lvl}
+                    className={`h-2.5 w-2.5 rounded-full ${HEATMAP_LEVEL_CLASSES[lvl]}`}
+                  />
+                ))}
+                <span>More</span>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>
