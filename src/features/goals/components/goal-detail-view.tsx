@@ -3,7 +3,6 @@
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +30,7 @@ import {
   TASK_PRIORITIES,
 } from "@/features/goals/schemas";
 import type { GoalDetailData } from "@/features/goals/types";
+import { MomentumRingSvg } from "@/features/overview/components/overview-charts";
 
 const initialActionState: ActionResult = { ok: true };
 
@@ -72,6 +72,39 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
     });
   };
 
+  const smartRows = [
+    {
+      letter: "S",
+      title: "Specific",
+      value:
+        goal.specificOutcome ||
+        goal.description ||
+        "Define a specific outcome in Edit Goal.",
+    },
+    {
+      letter: "M",
+      title: "Measurable",
+      value: goal.progress.summary,
+    },
+    {
+      letter: "A",
+      title: "Achievable",
+      value: `Reviewed ${goal.reviewCadence} (${goal.metricType} tracking)`,
+    },
+    {
+      letter: "R",
+      title: "Relevant",
+      value: goal.motivation || "Add why this goal matters in Edit Goal.",
+    },
+    {
+      letter: "T",
+      title: "Time-bound",
+      value: goal.targetDate
+        ? `Target date: ${goal.targetDate}`
+        : "No target date set yet",
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -80,15 +113,21 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
           className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to My Goals
+          Goals
         </Link>
       </div>
 
-      <PageHeader
-        eyebrow={`${goal.domainName} · ${goal.reviewCadence} review`}
-        title={goal.title}
-        description={goal.specificOutcome || goal.description || undefined}
-        actions={
+      {/* Header + Progress Ring */}
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+              {goal.domainName}
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.75rem]">
+              {goal.title}
+            </h1>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={statusTone[goal.status] ?? "neutral"}>
               {goal.status}
@@ -101,8 +140,30 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
               {editing ? "Close Edit" : "Edit Goal"}
             </Button>
           </div>
-        }
-      />
+        </div>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <MomentumRingSvg percent={goal.progress.percent} />
+              <div>
+                <p className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                  {goal.progress.percent !== null
+                    ? `${goal.progress.percent}%`
+                    : "—"}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {goal.progress.summary}
+                  {goal.targetDate ? ` · Due ${goal.targetDate}` : ""}
+                </p>
+              </div>
+            </div>
+            <Badge tone={statusTone[goal.status] ?? "neutral"}>
+              {goal.status}
+            </Badge>
+          </div>
+        </Card>
+      </div>
 
       {lifecycleError ? (
         <p role="alert" className="text-xs text-[var(--status-danger-fg)]">
@@ -365,54 +426,38 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
         </Card>
       ) : null}
 
-      {/* Progress & SMART Summary */}
+      {/* SMART Check Card matching mockup */}
       <Card>
         <CardHeader>
-          <CardTitle>Progress & Criteria</CardTitle>
-          <CardDescription>{goal.progress.summary}</CardDescription>
+          <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            SMART Check
+          </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3 text-sm text-[var(--text-secondary)]">
-          {goal.progress.percent !== null ? (
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-              <div
-                className="h-full bg-[var(--accent-primary)]"
-                style={{ width: `${goal.progress.percent}%` }}
-              />
+        <CardContent className="space-y-3">
+          {smartRows.map((row) => (
+            <div key={row.letter} className="flex items-start gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)] font-mono text-xs font-semibold text-[var(--accent-primary)]">
+                {row.letter}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--text-primary)]">
+                  {row.title}
+                </p>
+                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                  {row.value}
+                </p>
+              </div>
             </div>
-          ) : null}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Metric Type</p>
-              <p className="font-medium capitalize text-[var(--text-primary)]">
-                {goal.metricType}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Start Date</p>
-              <p className="font-mono text-xs text-[var(--text-primary)]">
-                {goal.startDate ?? "Not set"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Target Date</p>
-              <p className="font-mono text-xs text-[var(--text-primary)]">
-                {goal.targetDate ?? "Not set"}
-              </p>
-            </div>
-          </div>
-          {goal.motivation ? (
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Motivation</p>
-              <p className="text-[var(--text-primary)]">{goal.motivation}</p>
-            </div>
-          ) : null}
+          ))}
         </CardContent>
       </Card>
 
       {/* Milestones */}
       <Card>
         <CardHeader>
-          <CardTitle>Milestones</CardTitle>
+          <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            Milestones
+          </CardTitle>
           <CardDescription>
             Break this goal into concrete, verifiable steps.
           </CardDescription>
@@ -461,59 +506,72 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-subtle)]">
-              {goal.milestones.map((milestone) => (
-                <li
-                  key={milestone.id}
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-[var(--text-primary)]">
-                      {milestone.title}
-                    </p>
-                    {milestone.dueDate ? (
-                      <p className="font-mono text-xs text-[var(--text-muted)]">
-                        Due: {milestone.dueDate}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      aria-label={`Status for ${milestone.title}`}
-                      value={milestone.status}
-                      disabled={isPending}
-                      onChange={(e) =>
-                        startTransition(async () => {
-                          await setMilestoneStatusAction(
-                            goal.id,
-                            milestone.id,
-                            e.target.value,
-                          );
-                        })
-                      }
-                      className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs"
-                    >
-                      {MILESTONE_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${milestone.title}`}
-                      disabled={isPending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await deleteMilestoneAction(goal.id, milestone.id);
-                        })
-                      }
-                      className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--status-danger-fg)]"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {goal.milestones.map((milestone) => {
+                const done = milestone.status === "completed";
+                return (
+                  <li
+                    key={milestone.id}
+                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
+                          done
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]"
+                            : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                        }`}
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-[var(--text-primary)]">
+                          {milestone.title}
+                        </p>
+                        {milestone.dueDate ? (
+                          <p className="font-mono text-xs text-[var(--text-muted)]">
+                            Due: {milestone.dueDate}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label={`Status for ${milestone.title}`}
+                        value={milestone.status}
+                        disabled={isPending}
+                        onChange={(e) =>
+                          startTransition(async () => {
+                            await setMilestoneStatusAction(
+                              goal.id,
+                              milestone.id,
+                              e.target.value,
+                            );
+                          })
+                        }
+                        className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs"
+                      >
+                        {MILESTONE_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${milestone.title}`}
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await deleteMilestoneAction(goal.id, milestone.id);
+                          })
+                        }
+                        className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--status-danger-fg)]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>
@@ -522,7 +580,9 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
       {/* Linked Tasks */}
       <Card>
         <CardHeader>
-          <CardTitle>Linked Tasks</CardTitle>
+          <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            Linked Tasks
+          </CardTitle>
           <CardDescription>
             Actionable tasks connected to this goal.
           </CardDescription>
@@ -659,7 +719,9 @@ export function GoalDetailView({ data }: { data: GoalDetailData }) {
       {/* Audit History */}
       <Card>
         <CardHeader>
-          <CardTitle>Recent Activity</CardTitle>
+          <CardTitle className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            Recent Activity
+          </CardTitle>
           <CardDescription>
             Append-only audit trail for this goal.
           </CardDescription>

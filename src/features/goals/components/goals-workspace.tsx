@@ -3,14 +3,12 @@
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -31,7 +29,7 @@ import {
   REVIEW_CADENCES,
   TASK_PRIORITIES,
 } from "@/features/goals/schemas";
-import type { GoalsWorkspaceData } from "@/features/goals/types";
+import type { GoalRecord, GoalsWorkspaceData } from "@/features/goals/types";
 
 const initialActionState: ActionResult = { ok: true };
 
@@ -49,9 +47,25 @@ const priorityTone: Record<string, BadgeTone> = {
   low: "neutral",
 };
 
+function getSmartChecks(goal: GoalRecord) {
+  return [
+    { label: "Specific", ok: Boolean(goal.specificOutcome.trim()) },
+    {
+      label: "Measurable",
+      ok: goal.targetValue !== null || goal.milestones.length > 0,
+    },
+    { label: "Achievable", ok: Boolean(goal.reviewCadence) },
+    { label: "Relevant", ok: Boolean(goal.motivation.trim()) },
+    { label: "Time-bound", ok: Boolean(goal.targetDate) },
+  ];
+}
+
 export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
   const [selectedDomainId, setSelectedDomainId] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("active");
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(
+    data.goals[0]?.id ?? null,
+  );
   const [showDomainForm, setShowDomainForm] = useState(false);
   const [showVisionForm, setShowVisionForm] = useState(false);
   const [showGoalForm, setShowGoalForm] = useState(false);
@@ -77,12 +91,22 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
   const activeVision =
     data.visions.find((v) => v.status === "active") ?? data.visions[0];
 
+  const activeCount = data.goals.filter((g) => g.status === "active").length;
+  const completedCount = data.goals.filter(
+    (g) => g.status === "completed",
+  ).length;
+
   const filteredGoals = data.goals.filter((goal) => {
     const matchesDomain =
       selectedDomainId === "all" || goal.domainId === selectedDomainId;
     const matchesStatus = goal.status === selectedStatus;
     return matchesDomain && matchesStatus;
   });
+
+  const inspectedGoal =
+    filteredGoals.find((g) => g.id === selectedGoalId) ??
+    filteredGoals[0] ??
+    null;
 
   const statusCounts = GOAL_STATUSES.reduce<Record<string, number>>(
     (acc, status) => {
@@ -98,54 +122,60 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Phase 3 · Goals & Tasks"
-        title="My Goals"
-        description="Organise life domains, visions, SMART goals, milestones, and your task inbox."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowDomainForm((prev) => !prev)}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Domain
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={data.domains.length === 0}
-              onClick={() => setShowGoalForm((prev) => !prev)}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Goal
-            </Button>
-          </div>
-        }
-      />
+      {/* Header matching mockup */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+            {data.goals.length} GOALS · {activeCount} ACTIVE · {completedCount}{" "}
+            COMPLETED
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.75rem]">
+            Goals
+          </h1>
+          {activeVision ? (
+            <p className="text-sm text-[var(--text-secondary)]">
+              {activeVision.title}
+            </p>
+          ) : null}
+        </div>
 
-      {/* Vision / Programme Banner */}
-      <Card>
-        <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle>
-              {activeVision ? activeVision.title : "Vision / Programme"}
-            </CardTitle>
-            <CardDescription>
-              {activeVision?.statement ||
-                "Define a reusable multi-year or seasonal programme to anchor your goals."}
-            </CardDescription>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setShowVisionForm((prev) => !prev)}
           >
-            {showVisionForm ? "Close" : "Add Vision"}
+            {showVisionForm ? "Close Vision" : "Vision"}
           </Button>
-        </CardHeader>
-        {showVisionForm ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowDomainForm((prev) => !prev)}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            New Domain
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={data.domains.length === 0}
+            onClick={() => setShowGoalForm((prev) => !prev)}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            New goal
+          </Button>
+        </div>
+      </div>
+
+      {/* Collapsible Vision Form */}
+      {showVisionForm ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Add Vision / Programme</CardTitle>
+            <CardDescription>
+              Define a reusable multi-year or seasonal programme to anchor your goals.
+            </CardDescription>
+          </CardHeader>
           <CardContent>
             {visionState.error ? (
               <p
@@ -162,7 +192,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-2">
                 <label
                   htmlFor="vision-title"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Title
                 </label>
@@ -177,7 +207,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-2">
                 <label
                   htmlFor="vision-statement"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Statement
                 </label>
@@ -185,14 +215,13 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
                   id="vision-statement"
                   name="statement"
                   rows={2}
-                  placeholder="Core direction and principles for this programme"
                   className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                 />
               </div>
               <div className="space-y-1">
                 <label
                   htmlFor="vision-start"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Start date
                 </label>
@@ -206,7 +235,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="vision-target"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Target date
                 </label>
@@ -224,8 +253,8 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               </div>
             </form>
           </CardContent>
-        ) : null}
-      </Card>
+        </Card>
+      ) : null}
 
       {/* Collapsible New Domain Form */}
       {showDomainForm ? (
@@ -252,7 +281,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="domain-name"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Name
                 </label>
@@ -267,7 +296,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="domain-colour"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Colour token
                 </label>
@@ -287,7 +316,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-3">
                 <label
                   htmlFor="domain-description"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Description
                 </label>
@@ -341,7 +370,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-domain"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Life Domain
                 </label>
@@ -362,7 +391,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-vision"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Vision (optional)
                 </label>
@@ -383,7 +412,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-2">
                 <label
                   htmlFor="goal-title"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Goal Title
                 </label>
@@ -398,7 +427,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-2">
                 <label
                   htmlFor="goal-outcome"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Specific Outcome
                 </label>
@@ -412,7 +441,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1 sm:col-span-2">
                 <label
                   htmlFor="goal-motivation"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Motivation (Why it matters)
                 </label>
@@ -426,7 +455,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-metric"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Metric Type
                 </label>
@@ -446,7 +475,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-cadence"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Review Cadence
                 </label>
@@ -466,7 +495,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-target-val"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Target Value (optional)
                 </label>
@@ -482,7 +511,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-unit"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Unit (optional)
                 </label>
@@ -496,7 +525,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-start-date"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Start Date
                 </label>
@@ -510,7 +539,7 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               <div className="space-y-1">
                 <label
                   htmlFor="goal-target-date"
-                  className="block text-xs font-medium text-[var(--text-primary)]"
+                  className="block text-xs font-medium"
                 >
                   Target Date
                 </label>
@@ -539,16 +568,13 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
         </Card>
       ) : null}
 
-      {/* Domain & Status Filters */}
+      {/* Main Master-Detail Goals Grid */}
       {data.domains.length === 0 ? (
         <EmptyState
           title="Start by creating a life domain"
           description="Life domains (such as Spiritual, Technical, Reading, or Fitness) keep your goals organised."
           action={
-            <Button
-              size="sm"
-              onClick={() => setShowDomainForm(true)}
-            >
+            <Button size="sm" onClick={() => setShowDomainForm(true)}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Create first domain
             </Button>
@@ -556,27 +582,12 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
         />
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by domain">
-            <Button
-              size="sm"
-              variant={selectedDomainId === "all" ? "primary" : "outline"}
-              onClick={() => setSelectedDomainId("all")}
-            >
-              All Domains
-            </Button>
-            {data.domains.map((domain) => (
-              <Button
-                key={domain.id}
-                size="sm"
-                variant={selectedDomainId === domain.id ? "primary" : "outline"}
-                onClick={() => setSelectedDomainId(domain.id)}
-              >
-                {domain.name}
-              </Button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3" role="tablist" aria-label="Filter by goal status">
+          {/* Status Pills */}
+          <div
+            className="flex flex-wrap gap-2"
+            role="tablist"
+            aria-label="Filter by goal status"
+          >
             {GOAL_STATUSES.map((status) => (
               <button
                 key={status}
@@ -584,14 +595,39 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
                 role="tab"
                 aria-selected={selectedStatus === status}
                 onClick={() => setSelectedStatus(status)}
-                className={`rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                className={`rounded-full border px-3.5 py-1 text-xs font-medium capitalize transition-colors ${
                   selectedStatus === status
-                    ? "bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                    : "text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    ? "border-transparent bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
                 {status} ({statusCounts[status] ?? 0})
               </button>
+            ))}
+          </div>
+
+          {/* Domain Pills */}
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Filter by domain"
+          >
+            <Button
+              size="sm"
+              variant={selectedDomainId === "all" ? "secondary" : "ghost"}
+              onClick={() => setSelectedDomainId("all")}
+            >
+              All areas
+            </Button>
+            {data.domains.map((domain) => (
+              <Button
+                key={domain.id}
+                size="sm"
+                variant={selectedDomainId === domain.id ? "secondary" : "ghost"}
+                onClick={() => setSelectedDomainId(domain.id)}
+              >
+                {domain.name}
+              </Button>
             ))}
           </div>
 
@@ -601,56 +637,173 @@ export function GoalsWorkspace({ data }: { data: GoalsWorkspaceData }) {
               description="Create a new SMART goal or switch status filters to view other goals."
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filteredGoals.map((goal) => (
-                <Card key={goal.id} className="flex flex-col justify-between">
-                  <CardHeader>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[var(--text-muted)]">
-                        {goal.domainName}
-                      </span>
-                      <Badge tone={statusTone[goal.status] ?? "neutral"}>
-                        {goal.status}
-                      </Badge>
-                    </div>
-                    <CardTitle className="mt-1">{goal.title}</CardTitle>
-                    {goal.specificOutcome ? (
-                      <CardDescription>{goal.specificOutcome}</CardDescription>
-                    ) : null}
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {goal.progress.percent !== null ? (
-                      <div className="space-y-1">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* Left 7 cols: 2-column goal card grid */}
+              <div className="grid grid-cols-1 gap-4 self-start sm:grid-cols-2 lg:col-span-7">
+                {filteredGoals.map((goal) => {
+                  const isSelected = inspectedGoal?.id === goal.id;
+                  return (
+                    <Card
+                      key={goal.id}
+                      className={`flex flex-col justify-between transition-colors ${
+                        isSelected
+                          ? "border-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]"
+                          : "hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <CardHeader className="pb-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                            {goal.domainName}
+                          </span>
+                          <Badge tone={statusTone[goal.status] ?? "neutral"}>
+                            {goal.status}
+                          </Badge>
+                        </div>
+                        <CardTitle className="mt-1 text-base leading-snug">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedGoalId(goal.id)}
+                            className="text-left hover:text-[var(--accent-primary)]"
+                          >
+                            {goal.title}
+                          </button>
+                        </CardTitle>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3 pt-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+                            {goal.progress.percent !== null
+                              ? `${goal.progress.percent}%`
+                              : "—"}
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            {goal.targetDate
+                              ? `Due ${goal.targetDate}`
+                              : goal.reviewCadence}
+                          </span>
+                        </div>
+
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                           <div
-                            className="h-full bg-[var(--accent-primary)]"
-                            style={{ width: `${goal.progress.percent}%` }}
+                            className="h-full rounded-full bg-[var(--accent-primary)]"
+                            style={{
+                              width: `${goal.progress.percent ?? 0}%`,
+                            }}
                           />
                         </div>
-                        <p className="font-mono text-xs text-[var(--text-muted)]">
-                          {goal.progress.percent}% · {goal.progress.summary}
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {goal.progress.summary}
+
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="truncate text-[11px] text-[var(--text-muted)]">
+                            {goal.milestones.length > 0
+                              ? `${goal.milestones.filter((m) => m.status === "completed").length}/${goal.milestones.length} milestones`
+                              : goal.progress.summary}
+                          </span>
+                          <Link
+                            href={`/goals/${goal.id}`}
+                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                          >
+                            Open
+                            <ArrowRight
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+
+              {/* Right 5 cols: Selected Goal Inspector */}
+              {inspectedGoal ? (
+                <Card className="self-start lg:sticky lg:top-6 lg:col-span-5">
+                  <CardHeader>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      {inspectedGoal.domainName}
+                    </p>
+                    <CardTitle className="text-lg">
+                      {inspectedGoal.title}
+                    </CardTitle>
+                    {inspectedGoal.specificOutcome ? (
+                      <CardDescription>
+                        {inspectedGoal.specificOutcome}
+                      </CardDescription>
+                    ) : null}
+
+                    {/* SMART Check Pills */}
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {getSmartChecks(inspectedGoal).map((chk) => (
+                        <Badge
+                          key={chk.label}
+                          tone={chk.ok ? "accent" : "neutral"}
+                        >
+                          {chk.ok ? "✓ " : "○ "}
+                          {chk.label}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="space-y-4">
+                    <div>
+                      <p className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Milestones ({inspectedGoal.milestones.length})
                       </p>
-                    )}
-                  </CardContent>
-                  <CardFooter>
-                    <span className="font-mono">
-                      {goal.targetDate ? `Target: ${goal.targetDate}` : "No target date"}
-                    </span>
+                      {inspectedGoal.milestones.length === 0 ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          No milestones added yet.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2.5">
+                          {inspectedGoal.milestones.slice(0, 6).map((ms) => {
+                            const done = ms.status === "completed";
+                            return (
+                              <li
+                                key={ms.id}
+                                className="flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
+                                      done
+                                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]"
+                                        : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                                    }`}
+                                  />
+                                  <span
+                                    className={`truncate ${
+                                      done
+                                        ? "text-[var(--text-muted)] line-through"
+                                        : "text-[var(--text-primary)]"
+                                    }`}
+                                  >
+                                    {ms.title}
+                                  </span>
+                                </div>
+                                <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+                                  {done ? "Done" : (ms.dueDate ?? "Pending")}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+
                     <Link
-                      href={`/goals/${goal.id}`}
-                      className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                      href={`/goals/${inspectedGoal.id}`}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-xs font-medium text-[var(--text-on-accent)] hover:bg-[var(--accent-hover)]"
                     >
-                      Open
+                      Manage goal, milestones &amp; tasks
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
-                  </CardFooter>
+                  </CardContent>
                 </Card>
-              ))}
+              ) : null}
             </div>
           )}
         </div>

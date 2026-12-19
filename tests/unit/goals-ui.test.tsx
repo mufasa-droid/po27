@@ -108,10 +108,11 @@ describe("Goals UI", () => {
 
     expect(screen.getByText("Vision 2027")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", {
+      screen.getByRole("button", {
         name: "Learn Go and build two projects",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByText("✓ Specific")).toBeInTheDocument();
     expect(
       screen.getByText("Read Go concurrency chapter"),
     ).toBeInTheDocument();
