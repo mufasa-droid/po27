@@ -164,6 +164,11 @@ export function GoalsWorkspace({
   );
   const visibleTodayHabits =
     todayHabits.length > 0 ? todayHabits : upcomingDailyHabits;
+  const measurableTodayHabits = visibleTodayHabits.filter((h) => Boolean(h.unit));
+  const checklistTodayHabits = visibleTodayHabits.filter((h) => !h.unit);
+  const checklistDoneCount = checklistTodayHabits.filter(
+    (h) => h.todayStatus === "completed",
+  ).length;
   const isPreStartPreview =
     todayHabits.length === 0 && upcomingDailyHabits.length > 0;
 
@@ -680,120 +685,124 @@ export function GoalsWorkspace({
       ) : null}
 
       {/* ===================================================================== */}
-      {/* HORIZON 1: TODAY'S GOAL TARGETS & REMINDERS                           */}
+      {/* HORIZON 1: MEASURABLE GOAL TARGETS vs. DAILY CHECKLIST                */}
       {/* ===================================================================== */}
       {horizon === "today" ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Daily Goal Targets */}
-          <Card className="lg:col-span-7">
-            <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
-              <div>
-                <CardTitle>
-                  {isPreStartPreview
-                    ? "Vision 2027 Daily Preview (Starts 2027-01-01)"
-                    : "Today's Goal Targets"}
-                </CardTitle>
-                <CardDescription>
-                  {isPreStartPreview
-                    ? "Your Vision 2027 habits are scheduled to begin on 2027-01-01. You can still check in now as a warm-up or activate them today."
-                    : `Daily actions and routines driving your Vision 2027 goals today${habitsData ? ` (${habitsData.todayDateKey})` : ""}.`}
-                </CardDescription>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {isPreStartPreview ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={isMutating}
-                    onClick={handleActivateEarly}
+          {/* Left 7 cols: Measurable Goal Targets + Scheduled Time Blocks */}
+          <div className="space-y-5 lg:col-span-7">
+            <Card>
+              <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+                <div>
+                  <CardTitle>
+                    {isPreStartPreview
+                      ? "Measurable Goal Targets (Starts 2027-01-01)"
+                      : "Measurable Goal Targets"}
+                  </CardTitle>
+                  <CardDescription>
+                    {isPreStartPreview
+                      ? "Concrete time & quantity targets for your goals. Check in early as a warm-up or click Start today."
+                      : `Specific time and quantity targets for today${habitsData ? ` (${habitsData.todayDateKey})` : ""}.`}
+                  </CardDescription>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {isPreStartPreview ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isMutating}
+                      onClick={handleActivateEarly}
+                    >
+                      Start today
+                    </Button>
+                  ) : null}
+                  <Link
+                    href="/habits"
+                    className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
                   >
-                    Start today
-                  </Button>
+                    All Habits
+                  </Link>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {checkInError ? (
+                  <p
+                    role="alert"
+                    className="text-xs text-[var(--status-danger-fg)]"
+                  >
+                    {checkInError}
+                  </p>
                 ) : null}
-                <Link
-                  href="/habits"
-                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-                >
-                  All Habits
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {checkInError ? (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--status-danger-fg)]"
-                >
-                  {checkInError}
-                </p>
-              ) : null}
-              {visibleTodayHabits.length === 0 ? (
-                <EmptyState
-                  title="No daily goal habits configured yet"
-                  description="Switch to Yearly Goals to view your programme, or add a habit on the Habits page."
-                />
-              ) : (
-                <ul className="divide-y divide-[var(--border-subtle)]">
-                  {visibleTodayHabits.map((habit) => {
-                    const domainLabel = habit.goalId
-                      ? goalDomainMap.get(habit.goalId)
-                      : null;
-                    const isDone = habit.todayStatus === "completed";
-                    return (
-                      <li
-                        key={habit.id}
-                        className="flex flex-col gap-2 py-2.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          {domainLabel ? (
-                            <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
-                              {domainLabel}
-                            </p>
-                          ) : null}
-                          <p
-                            className={`text-sm font-medium ${
-                              isDone
-                                ? "text-[var(--text-muted)] line-through"
-                                : "text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {habit.title}
-                          </p>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {(
-                            [
-                              ["completed", "Done"],
-                              ["partial", "Partial"],
-                              ["skipped", "Rest"],
-                            ] as const
-                          ).map(([st, label]) => (
-                            <button
-                              key={st}
-                              type="button"
-                              disabled={isMutating}
-                              onClick={() => handleHabitCheckIn(habit.id, st)}
-                              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                habit.todayStatus === st
-                                  ? "border-transparent bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
-                                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                {measurableTodayHabits.length === 0 ? (
+                  <EmptyState
+                    title="No measurable daily targets yet"
+                    description="Create a habit with a unit (such as minutes, pages, or ayahs) or schedule a time block in Planner."
+                  />
+                ) : (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {measurableTodayHabits.map((habit) => {
+                      const domainLabel = habit.goalId
+                        ? goalDomainMap.get(habit.goalId)
+                        : null;
+                      const isDone = habit.todayStatus === "completed";
+                      return (
+                        <li
+                          key={habit.id}
+                          className="flex flex-col gap-2 py-3 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              {domainLabel ? (
+                                <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
+                                  {domainLabel}
+                                </span>
+                              ) : null}
+                              {habit.unit ? (
+                                <Badge tone="neutral">{habit.unit}</Badge>
+                              ) : null}
+                            </div>
+                            <p
+                              className={`mt-0.5 text-sm font-medium ${
+                                isDone
+                                  ? "text-[var(--text-muted)] line-through"
+                                  : "text-[var(--text-primary)]"
                               }`}
                             >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                              {habit.title}
+                            </p>
+                          </div>
 
-          {/* Right Column: Today's Scheduled Blocks & Active Reminders */}
-          <div className="space-y-5 lg:col-span-5">
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {(
+                              [
+                                ["completed", "Done"],
+                                ["partial", "Partial"],
+                                ["skipped", "Rest"],
+                              ] as const
+                            ).map(([st, label]) => (
+                              <button
+                                key={st}
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() => handleHabitCheckIn(habit.id, st)}
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                  habit.todayStatus === st
+                                    ? "border-transparent bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
                 <div>
@@ -862,6 +871,80 @@ export function GoalsWorkspace({
                               {block.localTimeRange}
                             </span>
                           ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Right 5 cols: Compact Daily To-Do Checklist + Daily Reminders */}
+          <div className="space-y-5 lg:col-span-5">
+            <Card>
+              <CardHeader className="flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle className="text-base">
+                    Daily Checklist (To-Do)
+                  </CardTitle>
+                  <CardDescription>
+                    Revision, character, reflection &amp; self-care routines
+                  </CardDescription>
+                </div>
+                <Badge tone="neutral">
+                  {checklistDoneCount} / {checklistTodayHabits.length}
+                </Badge>
+              </CardHeader>
+              <CardContent>
+                {checklistTodayHabits.length === 0 ? (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    No daily checklist items yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {checklistTodayHabits.map((habit) => {
+                      const isDone = habit.todayStatus === "completed";
+                      return (
+                        <li
+                          key={habit.id}
+                          className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                        >
+                          <button
+                            type="button"
+                            disabled={isMutating}
+                            onClick={() =>
+                              handleHabitCheckIn(
+                                habit.id,
+                                isDone ? "skipped" : "completed",
+                              )
+                            }
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                          >
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                isDone
+                                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                                  : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                              }`}
+                            >
+                              {isDone ? (
+                                <Check
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
+                            </span>
+                            <span
+                              className={`truncate text-xs ${
+                                isDone
+                                  ? "text-[var(--text-muted)] line-through"
+                                  : "text-[var(--text-primary)]"
+                              }`}
+                            >
+                              {habit.title}
+                            </span>
+                          </button>
                         </li>
                       );
                     })}
