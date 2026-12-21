@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pgUuid } from "@/lib/validation/uuid";
 
 export const REFLECTION_TYPES = [
   "daily",
@@ -36,9 +37,7 @@ export const createReflectionSchema = z
   });
 
 export const createActivityLogSchema = z.object({
-  goalId: z
-    .string()
-    .uuid()
+  goalId: pgUuid()
     .optional()
     .or(z.literal("").transform(() => undefined)),
   activityType: z.string().trim().min(1, "Activity type is required.").max(80),

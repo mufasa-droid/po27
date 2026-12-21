@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pgUuid } from "@/lib/validation/uuid";
 
 export const DOMAIN_COLOURS = [
   "slate",
@@ -93,10 +94,8 @@ export const createVisionSchema = z
 
 export const goalInputSchema = z
   .object({
-    domainId: z.string().uuid("Select a valid life domain."),
-    visionId: z
-      .string()
-      .uuid()
+    domainId: pgUuid("Select a valid life domain."),
+    visionId: pgUuid()
       .optional()
       .or(z.literal("").transform(() => undefined)),
     title: z.string().trim().min(1, "Goal title is required.").max(140),
@@ -130,7 +129,7 @@ export const goalInputSchema = z
 export const goalStatusSchema = z.enum(GOAL_STATUSES);
 
 export const milestoneInputSchema = z.object({
-  goalId: z.string().uuid("Invalid goal."),
+  goalId: pgUuid("Invalid goal."),
   title: z.string().trim().min(1, "Milestone title is required.").max(140),
   description: z.string().trim().max(600).optional().default(""),
   dueDate: optionalDateString,
@@ -140,14 +139,10 @@ export const milestoneInputSchema = z.object({
 export const milestoneStatusSchema = z.enum(MILESTONE_STATUSES);
 
 export const taskInputSchema = z.object({
-  goalId: z
-    .string()
-    .uuid()
+  goalId: pgUuid()
     .optional()
     .or(z.literal("").transform(() => undefined)),
-  milestoneId: z
-    .string()
-    .uuid()
+  milestoneId: pgUuid()
     .optional()
     .or(z.literal("").transform(() => undefined)),
   title: z.string().trim().min(1, "Task title is required.").max(160),

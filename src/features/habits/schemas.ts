@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pgUuid } from "@/lib/validation/uuid";
 
 export const CADENCE_TYPES = [
   "daily",
@@ -17,9 +18,7 @@ export const OCCURRENCE_STATUSES = [
 export const createHabitSchema = z.object({
   title: z.string().trim().min(1, "Habit title is required.").max(140),
   description: z.string().trim().max(500).optional().default(""),
-  goalId: z
-    .string()
-    .uuid()
+  goalId: pgUuid()
     .optional()
     .or(z.literal("").transform(() => undefined)),
   cadenceType: z.enum(CADENCE_TYPES).default("daily"),
@@ -35,7 +34,7 @@ export const createHabitSchema = z.object({
 });
 
 export const logHabitOccurrenceSchema = z.object({
-  habitId: z.string().uuid("Invalid habit."),
+  habitId: pgUuid("Invalid habit."),
   dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date."),
   status: z.enum(OCCURRENCE_STATUSES),
   note: z.string().trim().max(300).optional(),

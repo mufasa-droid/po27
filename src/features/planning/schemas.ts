@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pgUuid } from "@/lib/validation/uuid";
 
 export const RECURRENCE_FREQUENCIES = [
   "none",
@@ -9,7 +10,7 @@ export const RECURRENCE_FREQUENCIES = [
 
 export const scheduleTaskBlockSchema = z
   .object({
-    taskId: z.string().uuid("Invalid task."),
+    taskId: pgUuid("Invalid task."),
     dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date."),
     startTime: z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM time."),
     endTime: z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM time."),
@@ -21,9 +22,7 @@ export const scheduleTaskBlockSchema = z
 
 export const createRecurringTaskSchema = z.object({
   title: z.string().trim().min(1, "Task title is required.").max(160),
-  goalId: z
-    .string()
-    .uuid()
+  goalId: pgUuid()
     .optional()
     .or(z.literal("").transform(() => undefined)),
   frequency: z.enum(["daily", "weekdays", "weekly"]),

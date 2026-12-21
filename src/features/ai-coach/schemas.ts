@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pgUuid } from "@/lib/validation/uuid";
 
 export const evidenceItemSchema = z.object({
   metric: z.string().min(1),
@@ -13,7 +14,7 @@ export const proposedActionSchema = z.discriminatedUnion("type", [
     dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     startTime: z.string().regex(/^\d{2}:\d{2}$/),
     endTime: z.string().regex(/^\d{2}:\d{2}$/),
-    goalId: z.string().uuid().optional(),
+    goalId: pgUuid().optional(),
     priority: z.enum(["low", "medium", "high"]).default("medium"),
   }),
   z.object({
@@ -26,7 +27,7 @@ export const proposedActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("create_task"),
     title: z.string().trim().min(1).max(160),
-    goalId: z.string().uuid().optional(),
+    goalId: pgUuid().optional(),
     priority: z.enum(["low", "medium", "high"]).default("medium"),
     estimatedMinutes: z.number().int().min(5).max(480).optional(),
   }),
