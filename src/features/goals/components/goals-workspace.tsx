@@ -112,7 +112,7 @@ export function GoalsWorkspace({
 
   const activeVision =
     data.visions.find((v) => v.status === "active") ?? data.visions[0];
-  const goalTitleMap = new Map(data.goals.map((g) => [g.id, g.title]));
+  const goalDomainMap = new Map(data.goals.map((g) => [g.id, g.domainName]));
 
   const activeCount = data.goals.filter((g) => g.status === "active").length;
   const completedCount = data.goals.filter(
@@ -140,11 +140,27 @@ export function GoalsWorkspace({
     {},
   );
 
+  const todayWeekday = habitsData
+    ? new Date(`${habitsData.todayDateKey}T12:00:00Z`).getUTCDay()
+    : new Date().getDay();
+
+  const isDailyOrTodayWeekday = (h: HabitsWorkspaceData["habits"][number]) => {
+    if (h.cadenceType === "daily") return true;
+    if (h.cadenceType === "selected_days") {
+      return (h.cadenceConfig.weekdays ?? []).includes(todayWeekday);
+    }
+    return false;
+  };
+
   const todayHabits = (habitsData?.habits ?? []).filter(
-    (h) => h.scheduledToday,
+    (h) => h.scheduledToday && isDailyOrTodayWeekday(h),
   );
   const upcomingDailyHabits = (habitsData?.habits ?? []).filter(
-    (h) => !h.scheduledToday && habitsData && h.activeFrom > habitsData.todayDateKey,
+    (h) =>
+      !h.scheduledToday &&
+      habitsData &&
+      h.activeFrom > habitsData.todayDateKey &&
+      isDailyOrTodayWeekday(h),
   );
   const visibleTodayHabits =
     todayHabits.length > 0 ? todayHabits : upcomingDailyHabits;
@@ -719,19 +735,19 @@ export function GoalsWorkspace({
               ) : (
                 <ul className="divide-y divide-[var(--border-subtle)]">
                   {visibleTodayHabits.map((habit) => {
-                    const parentGoal = habit.goalId
-                      ? goalTitleMap.get(habit.goalId)
+                    const domainLabel = habit.goalId
+                      ? goalDomainMap.get(habit.goalId)
                       : null;
                     const isDone = habit.todayStatus === "completed";
                     return (
                       <li
                         key={habit.id}
-                        className="flex flex-col gap-2 py-3 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-2 py-2.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0">
-                          {parentGoal ? (
+                          {domainLabel ? (
                             <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
-                              {parentGoal}
+                              {domainLabel}
                             </p>
                           ) : null}
                           <p
@@ -927,7 +943,7 @@ export function GoalsWorkspace({
                       Math.round((completedThisWeek / target) * 100),
                     );
                     const parentGoal = h.goalId
-                      ? goalTitleMap.get(h.goalId)
+                      ? goalDomainMap.get(h.goalId)
                       : null;
 
                     return (

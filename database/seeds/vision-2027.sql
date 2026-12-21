@@ -332,8 +332,8 @@ begin
   )
   values
     -- Spiritual Development (4 habits)
-    (md5(v_seed_prefix || 'hab:01')::uuid, v_user_id, v_goal_spiritual, 'Daily Quran memorisation (20–30 minutes)', 'Focused new verse memorisation.',                'daily',          '{}'::jsonb,             1, 'minutes', date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:02')::uuid, v_user_id, v_goal_spiritual, 'Daily Quran revision',                     'Review previously memorised verses.',            'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:01')::uuid, v_user_id, v_goal_spiritual, 'Memorise 5 new ayahs (20–30 minutes)',      'Focused daily new verse memorisation.',          'daily',          '{}'::jsonb,             1, 'ayahs',   date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:02')::uuid, v_user_id, v_goal_spiritual, 'Revise yesterday''s ayahs & prior surahs',   'Daily retention and consolidation.',             'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
     (md5(v_seed_prefix || 'hab:03')::uuid, v_user_id, v_goal_spiritual, 'Weekly dedicated Quran revision session',  'Longer consolidated revision block.',            'times_per_week', '{}'::jsonb,             1, 'session', date '2027-01-01', date '2027-12-31'),
     (md5(v_seed_prefix || 'hab:04')::uuid, v_user_id, v_goal_spiritual, 'Record Quran memorisation progress',       'Log verses/surah progress in Journal/Goals.',    'times_per_week', '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
 
