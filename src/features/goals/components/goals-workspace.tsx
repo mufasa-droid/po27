@@ -112,7 +112,7 @@ export function GoalsWorkspace({
 
   const activeVision =
     data.visions.find((v) => v.status === "active") ?? data.visions[0];
-  const goalDomainMap = new Map(data.goals.map((g) => [g.id, g.domainName]));
+  const goalTitleMap = new Map(data.goals.map((g) => [g.id, g.title]));
 
   const activeCount = data.goals.filter((g) => g.status === "active").length;
   const completedCount = data.goals.filter(
@@ -144,39 +144,41 @@ export function GoalsWorkspace({
     ? new Date(`${habitsData.todayDateKey}T12:00:00Z`).getUTCDay()
     : new Date().getDay();
 
-  const isDailyOrTodayWeekday = (h: HabitsWorkspaceData["habits"][number]) => {
-    if (h.cadenceType === "daily") return true;
-    if (h.cadenceType === "selected_days") {
-      return (h.cadenceConfig.weekdays ?? []).includes(todayWeekday);
-    }
-    return false;
-  };
-
   const todayHabits = (habitsData?.habits ?? []).filter(
-    (h) => h.scheduledToday && isDailyOrTodayWeekday(h),
-  );
-  const upcomingDailyHabits = (habitsData?.habits ?? []).filter(
     (h) =>
-      !h.scheduledToday &&
-      habitsData &&
-      h.activeFrom > habitsData.todayDateKey &&
-      isDailyOrTodayWeekday(h),
+      Boolean(h.unit) &&
+      (h.cadenceType === "daily" ||
+        h.cadenceType === "times_per_week" ||
+        (h.cadenceType === "selected_days" &&
+          (h.cadenceConfig.weekdays ?? []).includes(todayWeekday))) &&
+      (h.scheduledToday ||
+        (habitsData && h.activeFrom > habitsData.todayDateKey)),
   );
-  const visibleTodayHabits =
-    todayHabits.length > 0 ? todayHabits : upcomingDailyHabits;
-  const measurableTodayHabits = visibleTodayHabits.filter((h) => Boolean(h.unit));
-  const checklistTodayHabits = visibleTodayHabits.filter((h) => !h.unit);
-  const checklistDoneCount = checklistTodayHabits.filter(
-    (h) => h.todayStatus === "completed",
-  ).length;
   const isPreStartPreview =
-    todayHabits.length === 0 && upcomingDailyHabits.length > 0;
+    (habitsData?.habits ?? []).every(
+      (h) => habitsData && h.activeFrom > habitsData.todayDateKey,
+    ) && todayHabits.length > 0;
 
   const todayBlocks = (plannerData?.scheduledBlocks ?? []).filter(
     (b) => b.localDateKey === plannerData?.todayDateKey,
   );
-  const weeklyHabits = (habitsData?.habits ?? []).filter(
-    (h) => h.cadenceType !== "daily",
+
+  // Weekly Goal Scorecard: group measurable daily & weekly habits by parent goal
+  const weeklyGoalCards = data.goals
+    .filter((g) => g.status === "active")
+    .map((goal) => {
+      const goalHabits = (habitsData?.habits ?? []).filter(
+        (h) =>
+          h.goalId === goal.id &&
+          Boolean(h.unit) &&
+          h.cadenceType !== "custom",
+      );
+      return { goal, habits: goalHabits };
+    })
+    .filter((entry) => entry.habits.length > 0);
+
+  const monthlyHabits = (habitsData?.habits ?? []).filter(
+    (h) => h.cadenceType === "custom",
   );
 
   const [checkInError, setCheckInError] = useState<string | null>(null);
@@ -685,24 +687,23 @@ export function GoalsWorkspace({
       ) : null}
 
       {/* ===================================================================== */}
-      {/* HORIZON 1: MEASURABLE GOAL TARGETS vs. DAILY CHECKLIST                */}
+      {/* HORIZON 1: TODAY'S CONCRETE GOAL ACTIONS                              */}
       {/* ===================================================================== */}
       {horizon === "today" ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Left 7 cols: Measurable Goal Targets + Scheduled Time Blocks */}
+          {/* Left 7 cols: Today's Goal Actions + Scheduled Time Blocks */}
           <div className="space-y-5 lg:col-span-7">
             <Card>
               <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
                 <div>
                   <CardTitle>
                     {isPreStartPreview
-                      ? "Measurable Goal Targets (Starts 2027-01-01)"
-                      : "Measurable Goal Targets"}
+                      ? "Today's Goal Actions (Preview · Starts 2027-01-01)"
+                      : "Today's Goal Actions"}
                   </CardTitle>
                   <CardDescription>
-                    {isPreStartPreview
-                      ? "Concrete time & quantity targets for your goals. Check in early as a warm-up or click Start today."
-                      : `Specific time and quantity targets for today${habitsData ? ` (${habitsData.todayDateKey})` : ""}.`}
+                    Concrete daily &amp; weekly goal sessions you can log today
+                    {habitsData ? ` (${habitsData.todayDateKey})` : ""}.
                   </CardDescription>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -733,16 +734,16 @@ export function GoalsWorkspace({
                     {checkInError}
                   </p>
                 ) : null}
-                {measurableTodayHabits.length === 0 ? (
+                {todayHabits.length === 0 ? (
                   <EmptyState
-                    title="No measurable daily targets yet"
-                    description="Create a habit with a unit (such as minutes, pages, or ayahs) or schedule a time block in Planner."
+                    title="No measurable goal actions scheduled today"
+                    description="Create a habit with a unit (minutes, pages, sessions) or schedule a block in Planner."
                   />
                 ) : (
                   <ul className="divide-y divide-[var(--border-subtle)]">
-                    {measurableTodayHabits.map((habit) => {
-                      const domainLabel = habit.goalId
-                        ? goalDomainMap.get(habit.goalId)
+                    {todayHabits.map((habit) => {
+                      const parentGoal = habit.goalId
+                        ? goalTitleMap.get(habit.goalId)
                         : null;
                       const isDone = habit.todayStatus === "completed";
                       return (
@@ -752,14 +753,16 @@ export function GoalsWorkspace({
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              {domainLabel ? (
+                              {parentGoal ? (
                                 <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
-                                  {domainLabel}
+                                  {parentGoal}
                                 </span>
                               ) : null}
-                              {habit.unit ? (
-                                <Badge tone="neutral">{habit.unit}</Badge>
-                              ) : null}
+                              <Badge tone="neutral">
+                                {habit.cadenceType === "times_per_week"
+                                  ? `${habit.targetPerPeriod}x/wk`
+                                  : "daily"}
+                              </Badge>
                             </div>
                             <p
                               className={`mt-0.5 text-sm font-medium ${
@@ -802,7 +805,10 @@ export function GoalsWorkspace({
                 )}
               </CardContent>
             </Card>
+          </div>
 
+          {/* Right 5 cols: Scheduled Blocks, Daily Reminders & Habits link */}
+          <div className="space-y-5 lg:col-span-5">
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
                 <div>
@@ -878,80 +884,6 @@ export function GoalsWorkspace({
                 )}
               </CardContent>
             </Card>
-          </div>
-
-          {/* Right 5 cols: Compact Daily To-Do Checklist + Daily Reminders */}
-          <div className="space-y-5 lg:col-span-5">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between space-y-0">
-                <div>
-                  <CardTitle className="text-base">
-                    Daily Checklist (To-Do)
-                  </CardTitle>
-                  <CardDescription>
-                    Revision, character, reflection &amp; self-care routines
-                  </CardDescription>
-                </div>
-                <Badge tone="neutral">
-                  {checklistDoneCount} / {checklistTodayHabits.length}
-                </Badge>
-              </CardHeader>
-              <CardContent>
-                {checklistTodayHabits.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    No daily checklist items yet.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-[var(--border-subtle)]">
-                    {checklistTodayHabits.map((habit) => {
-                      const isDone = habit.todayStatus === "completed";
-                      return (
-                        <li
-                          key={habit.id}
-                          className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                        >
-                          <button
-                            type="button"
-                            disabled={isMutating}
-                            onClick={() =>
-                              handleHabitCheckIn(
-                                habit.id,
-                                isDone ? "skipped" : "completed",
-                              )
-                            }
-                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                          >
-                            <span
-                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                                isDone
-                                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
-                                  : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
-                              }`}
-                            >
-                              {isDone ? (
-                                <Check
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                              ) : null}
-                            </span>
-                            <span
-                              className={`truncate text-xs ${
-                                isDone
-                                  ? "text-[var(--text-muted)] line-through"
-                                  : "text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {habit.title}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
 
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
@@ -993,119 +925,196 @@ export function GoalsWorkspace({
                 )}
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader className="flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle className="text-sm">
+                    Character &amp; Self-Care Routines
+                  </CardTitle>
+                  <CardDescription>
+                    Daily hygiene, posture, patience &amp; reflection habits
+                  </CardDescription>
+                </div>
+                <Link
+                  href="/habits"
+                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                >
+                  Open Habits
+                </Link>
+              </CardHeader>
+            </Card>
           </div>
         </div>
       ) : null}
 
       {/* ===================================================================== */}
-      {/* HORIZON 2: THIS WEEK'S BREAKDOWN                                      */}
+      {/* HORIZON 2: GOAL-BY-GOAL WEEKLY SCORECARD                              */}
       {/* ===================================================================== */}
       {horizon === "week" ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <Card className="lg:col-span-6">
-            <CardHeader>
-              <CardTitle>Weekly Targets &amp; Cadences</CardTitle>
-              <CardDescription>
-                Progress toward weekly session targets this week.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {weeklyHabits.length === 0 ? (
-                <p className="text-sm text-[var(--text-muted)]">
-                  No weekly-target habits configured yet.
-                </p>
-              ) : (
-                <ul className="space-y-3.5">
-                  {weeklyHabits.map((h) => {
-                    const completedThisWeek = Object.values(
-                      h.weekStatuses,
-                    ).filter((s) => s === "completed").length;
-                    const target = Math.max(1, h.targetPerPeriod);
-                    const pct = Math.min(
-                      100,
-                      Math.round((completedThisWeek / target) * 100),
-                    );
-                    const parentGoal = h.goalId
-                      ? goalDomainMap.get(h.goalId)
-                      : null;
-
-                    return (
-                      <li key={h.id} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div className="min-w-0">
-                            {parentGoal ? (
-                              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                                {parentGoal}
-                              </p>
-                            ) : null}
-                            <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                              {h.title}
-                            </p>
-                          </div>
-                          <span className="shrink-0 font-mono text-xs text-[var(--accent-primary)]">
-                            {completedThisWeek} / {target}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                          <div
-                            className="h-full rounded-full bg-[var(--accent-primary)]"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-6">
-            <CardHeader className="flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle>This Week&apos;s Scheduled Blocks</CardTitle>
-                <CardDescription>
-                  Workouts &amp; planned sessions across the week
-                </CardDescription>
-              </div>
-              <Link
-                href="/planner"
-                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-              >
-                Open Planner
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {(plannerData?.scheduledBlocks ?? []).length === 0 ? (
-                <p className="text-sm text-[var(--text-muted)]">
-                  No blocks scheduled this week yet.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[var(--border-subtle)]">
-                  {(plannerData?.scheduledBlocks ?? []).map((b) => (
-                    <li
-                      key={b.id}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-mono text-[11px] text-[var(--text-muted)]">
-                          {b.localDateKey} · {b.localTimeRange}
-                        </p>
-                        <p className="truncate font-medium text-[var(--text-primary)]">
-                          {b.title}
-                        </p>
-                      </div>
-                      <Badge
-                        tone={b.status === "completed" ? "success" : "neutral"}
+        <div className="space-y-5">
+          {weeklyGoalCards.length === 0 ? (
+            <EmptyState
+              title="No weekly goal targets configured"
+              description="Link measurable daily or weekly habits to your active goals to see your weekly scorecard."
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {weeklyGoalCards.map(({ goal, habits }) => (
+                <Card key={goal.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        {goal.domainName}
+                      </span>
+                      <Link
+                        href={`/goals/${goal.id}`}
+                        className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
                       >
-                        {b.status}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                        Details
+                      </Link>
+                    </div>
+                    <CardTitle className="text-base">{goal.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {habits.map((h) => {
+                      const completedThisWeek = Object.values(
+                        h.weekStatuses,
+                      ).filter((s) => s === "completed").length;
+                      const weeklyTarget =
+                        h.cadenceType === "daily"
+                          ? 7
+                          : Math.max(1, h.targetPerPeriod);
+                      const pct = Math.min(
+                        100,
+                        Math.round((completedThisWeek / weeklyTarget) * 100),
+                      );
+                      const doneToday = h.todayStatus === "completed";
+
+                      return (
+                        <div key={h.id} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-medium text-[var(--text-primary)]">
+                              {h.title}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="font-mono text-xs text-[var(--accent-primary)]">
+                                {completedThisWeek} / {weeklyTarget}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() =>
+                                  handleHabitCheckIn(
+                                    h.id,
+                                    doneToday ? "skipped" : "completed",
+                                  )
+                                }
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                  doneToday
+                                    ? "border-transparent bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                                }`}
+                              >
+                                {doneToday ? "Done today" : "+1 Today"}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                            <div
+                              className="h-full rounded-full bg-[var(--accent-primary)]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader className="flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle>This Week&apos;s Scheduled Blocks</CardTitle>
+                  <CardDescription>
+                    Workouts &amp; planned sessions across the week
+                  </CardDescription>
+                </div>
+                <Link
+                  href="/planner"
+                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                >
+                  Open Planner
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {(plannerData?.scheduledBlocks ?? []).length === 0 ? (
+                  <p className="text-sm text-[var(--text-muted)]">
+                    No blocks scheduled this week yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {(plannerData?.scheduledBlocks ?? []).map((b) => (
+                      <li
+                        key={b.id}
+                        className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                            {b.localDateKey} · {b.localTimeRange}
+                          </p>
+                          <p className="truncate font-medium text-[var(--text-primary)]">
+                            {b.title}
+                          </p>
+                        </div>
+                        <Badge
+                          tone={
+                            b.status === "completed" ? "success" : "neutral"
+                          }
+                        >
+                          {b.status}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-5">
+              <CardHeader>
+                <CardTitle>Monthly Check-ins</CardTitle>
+                <CardDescription>
+                  30-day review &amp; baseline targets
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {monthlyHabits.length === 0 ? (
+                  <p className="text-sm text-[var(--text-muted)]">
+                    No monthly check-ins configured.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {monthlyHabits.map((h) => (
+                      <li
+                        key={h.id}
+                        className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                      >
+                        <span className="truncate font-medium text-[var(--text-primary)]">
+                          {h.title}
+                        </span>
+                        <Badge tone="neutral">Monthly</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       ) : null}
 
