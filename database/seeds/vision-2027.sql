@@ -126,8 +126,8 @@ begin
     v_vision_id,
     v_user_id,
     'Vision 2027 — A Year of Growth, Discipline, Knowledge & Becoming',
-    'A deliberate 12-month personal development programme spanning spiritual memorisation, intellectual depth, Mandarin, Go engineering, public speaking, home fitness, financial stability, and character.',
-    date '2027-01-01',
+    'A deliberate personal development programme spanning spiritual memorisation, intellectual depth, Mandarin, Go engineering, public speaking, home fitness, financial stability, and character.',
+    current_date,
     date '2027-12-31',
     'active'
   )
@@ -168,7 +168,7 @@ begin
       'Deepen spiritual grounding and consistent daily engagement with the Quran.',
       'All five Surahs memorised completely with weekly revision retained.',
       'milestone', 5, 0, 0, 'surahs',
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_reading, v_user_id, v_dom_intellectual, v_vision_id,
@@ -177,7 +177,7 @@ begin
       'Build sustained intellectual breadth and retention.',
       '20 books completed with written summaries and 3 recorded lessons each.',
       'count', 20, 0, 0, 'books',
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_general, v_user_id, v_dom_general, v_vision_id,
@@ -186,7 +186,7 @@ begin
       'Cultivate curiosity and clear synthesis across disciplines.',
       '24 documented subject explorations with notes and explanation practice.',
       'count', 24, 0, 0, 'subjects',
-      date '2027-01-01', date '2027-12-31', 'active', 'monthly'
+      current_date, date '2027-12-31', 'active', 'monthly'
     ),
     (
       v_goal_mandarin, v_user_id, v_dom_language, v_vision_id,
@@ -195,7 +195,7 @@ begin
       'Develop practical foundational fluency in Mandarin.',
       '~500 useful words, completed beginner course, 5-minute conversation, and beginner assessment.',
       'count', 500, 0, 0, 'words',
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_go, v_user_id, v_dom_professional, v_vision_id,
@@ -204,7 +204,7 @@ begin
       'Build strong backend engineering fluency in Go.',
       'Go fundamentals mastered and two functional projects completed.',
       'milestone', 2, 0, 0, 'projects',
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_speaking, v_user_id, v_dom_speaking, v_vision_id,
@@ -213,7 +213,7 @@ begin
       'Communicate ideas clearly and confidently to larger audiences.',
       '4 formal presentations delivered, 2+ workshops attended, and 3+ speaking applications submitted.',
       'count', 4, 0, 0, 'presentations',
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_financial, v_user_id, v_dom_financial, v_vision_id,
@@ -222,7 +222,7 @@ begin
       'Create calm financial margin and informed money habits without arbitrary targets.',
       'Consistent monthly tracking, active budget, emergency fund habit, and primary income stability.',
       'qualitative', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'monthly'
+      current_date, date '2027-12-31', 'active', 'monthly'
     ),
     (
       v_goal_confidence, v_user_id, v_dom_confidence, v_vision_id,
@@ -231,7 +231,7 @@ begin
       'Build grounded self-belief through steady real-world practice.',
       'Consistent weekly comfort-zone actions and reflections.',
       'qualitative', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_character, v_user_id, v_dom_character, v_vision_id,
@@ -240,7 +240,7 @@ begin
       'Live with kindness, composure, and relational presence.',
       'Daily relational care and reflective self-awareness.',
       'qualitative', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_discipline, v_user_id, v_dom_discipline, v_vision_id,
@@ -249,7 +249,7 @@ begin
       'Align daily time and attention with long-term priorities.',
       'Consistent daily/weekly planning and monthly review cadence.',
       'qualitative', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_physical, v_user_id, v_dom_physical, v_vision_id,
@@ -258,7 +258,7 @@ begin
       'Sustain energy, strength, and long-term physical health.',
       'Consistent 3–4 weekly home workouts with progressive strength and conditioning.',
       'milestone', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     ),
     (
       v_goal_selfcare, v_user_id, v_dom_selfcare, v_vision_id,
@@ -267,7 +267,7 @@ begin
       'Show up with self-respect, energy, and physical care.',
       'Consistent daily self-care, posture, sleep, and presentation habits.',
       'qualitative', null, null, null, null,
-      date '2027-01-01', date '2027-12-31', 'active', 'weekly'
+      current_date, date '2027-12-31', 'active', 'weekly'
     )
   on conflict (id) do nothing;
 
@@ -332,62 +332,62 @@ begin
   )
   values
     -- Spiritual Development (4 habits)
-    (md5(v_seed_prefix || 'hab:01')::uuid, v_user_id, v_goal_spiritual, 'Memorise 5 new ayahs (20–30 minutes)',      'Focused daily new verse memorisation.',          'daily',          '{}'::jsonb,             1, 'ayahs',   date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:02')::uuid, v_user_id, v_goal_spiritual, 'Revise yesterday''s ayahs & prior surahs',   'Daily retention and consolidation.',             'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:03')::uuid, v_user_id, v_goal_spiritual, 'Weekly dedicated Quran revision session',  'Longer consolidated revision block.',            'times_per_week', '{}'::jsonb,             1, 'session', date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:04')::uuid, v_user_id, v_goal_spiritual, 'Record Quran memorisation progress',       'Log verses/surah progress in Journal/Goals.',    'times_per_week', '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:01')::uuid, v_user_id, v_goal_spiritual, 'Memorise 5 new ayahs (20–30 minutes)',      'Focused daily new verse memorisation.',          'daily',          '{}'::jsonb,             1, 'ayahs',   current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:02')::uuid, v_user_id, v_goal_spiritual, 'Revise yesterday''s ayahs & prior surahs',   'Daily retention and consolidation.',             'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:03')::uuid, v_user_id, v_goal_spiritual, 'Weekly dedicated Quran revision session',  'Longer consolidated revision block.',            'times_per_week', '{}'::jsonb,             1, 'session', current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:04')::uuid, v_user_id, v_goal_spiritual, 'Record Quran memorisation progress',       'Log verses/surah progress in Journal/Goals.',    'times_per_week', '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
 
     -- Intellectual Development (1 daily habit)
-    (md5(v_seed_prefix || 'hab:05')::uuid, v_user_id, v_goal_reading,   'Read approximately 20 pages daily',        'Steady daily reading toward 20 books in 2027.',  'daily',          '{}'::jsonb,             1, 'pages',   date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:05')::uuid, v_user_id, v_goal_reading,   'Read approximately 20 pages daily',        'Steady daily reading toward 20 books in 2027.',  'daily',          '{}'::jsonb,             1, 'pages',   current_date, date '2027-12-31'),
 
     -- General Knowledge (2 habits: weekly study + monthly new subjects)
-    (md5(v_seed_prefix || 'hab:06')::uuid, v_user_id, v_goal_general,   'Structured general knowledge learning (2h/week)', 'Explore unfamiliar topics and practise explaining concepts.', 'times_per_week', '{}'::jsonb, 1, 'hours', date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:07')::uuid, v_user_id, v_goal_general,   'Study two new subjects monthly',           'Monthly target of 2 documented subjects.',       'custom',         '{"intervalDays":30}'::jsonb, 1, 'subjects', date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:06')::uuid, v_user_id, v_goal_general,   'Structured general knowledge learning (2h/week)', 'Explore unfamiliar topics and practise explaining concepts.', 'times_per_week', '{}'::jsonb, 1, 'hours', current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:07')::uuid, v_user_id, v_goal_general,   'Study two new subjects monthly',           'Monthly target of 2 documented subjects.',       'custom',         '{"intervalDays":30}'::jsonb, 1, 'subjects', current_date, date '2027-12-31'),
 
     -- Language Development (1 habit: 5 days/week, 30 min)
-    (md5(v_seed_prefix || 'hab:08')::uuid, v_user_id, v_goal_mandarin,  'Mandarin study session (30 minutes)',      '5 days weekly vocabulary and beginner course.',  'times_per_week', '{}'::jsonb,             5, 'minutes', date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:08')::uuid, v_user_id, v_goal_mandarin,  'Mandarin study session (30 minutes)',      '5 days weekly vocabulary and beginner course.',  'times_per_week', '{}'::jsonb,             5, 'minutes', current_date, date '2027-12-31'),
 
     -- Professional Development (1 habit: 3–5h/week)
-    (md5(v_seed_prefix || 'hab:09')::uuid, v_user_id, v_goal_go,        'Go programming study & coding (3–5h/week)', 'Fundamentals, concurrency, testing, & projects.', 'times_per_week', '{}'::jsonb,            3, 'hours',   date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:09')::uuid, v_user_id, v_goal_go,        'Go programming study & coding (3–5h/week)', 'Fundamentals, concurrency, testing, & projects.', 'times_per_week', '{}'::jsonb,            3, 'hours',   current_date, date '2027-12-31'),
 
     -- Communication and Public Speaking (2 habits)
-    (md5(v_seed_prefix || 'hab:10')::uuid, v_user_id, v_goal_speaking,  'Public speaking practice session',         'Three speaking practice sessions weekly.',       'times_per_week', '{}'::jsonb,             3, 'sessions',date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:11')::uuid, v_user_id, v_goal_speaking,  'Record one speaking exercise weekly',      'Record and review delivery and pacing.',         'times_per_week', '{}'::jsonb,             1, 'recording',date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:10')::uuid, v_user_id, v_goal_speaking,  'Public speaking practice session',         'Three speaking practice sessions weekly.',       'times_per_week', '{}'::jsonb,             3, 'sessions',current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:11')::uuid, v_user_id, v_goal_speaking,  'Record one speaking exercise weekly',      'Record and review delivery and pacing.',         'times_per_week', '{}'::jsonb,             1, 'recording',current_date, date '2027-12-31'),
 
     -- Financial Development (2 monthly habits)
-    (md5(v_seed_prefix || 'hab:12')::uuid, v_user_id, v_goal_financial, 'Track income and expenses monthly',        'Monthly financial baseline review.',             'custom',         '{"intervalDays":30}'::jsonb, 1, null, date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:13')::uuid, v_user_id, v_goal_financial, 'Review monthly budget & savings consistency', 'Check budget adherence and emergency fund.',  'custom',         '{"intervalDays":30}'::jsonb, 1, null, date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:12')::uuid, v_user_id, v_goal_financial, 'Track income and expenses monthly',        'Monthly financial baseline review.',             'custom',         '{"intervalDays":30}'::jsonb, 1, null, current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:13')::uuid, v_user_id, v_goal_financial, 'Review monthly budget & savings consistency', 'Check budget adherence and emergency fund.',  'custom',         '{"intervalDays":30}'::jsonb, 1, null, current_date, date '2027-12-31'),
 
     -- Confidence and Self-Belief (4 habits)
-    (md5(v_seed_prefix || 'hab:14')::uuid, v_user_id, v_goal_confidence,'Complete one comfort-zone activity weekly', 'Constructive step outside comfort zone.',        'times_per_week', '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:15')::uuid, v_user_id, v_goal_confidence,'Initiate conversations & express opinions', 'Practise clear, grounded self-expression.',      'times_per_week', '{}'::jsonb,             2, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:16')::uuid, v_user_id, v_goal_confidence,'Reflect on personal achievements',          'Record wins and growth in Journal.',             'times_per_week', '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:17')::uuid, v_user_id, v_goal_confidence,'Practise receiving constructive criticism', 'Listen openly and extract actionable feedback.', 'times_per_week', '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:14')::uuid, v_user_id, v_goal_confidence,'Complete one comfort-zone activity weekly', 'Constructive step outside comfort zone.',        'times_per_week', '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:15')::uuid, v_user_id, v_goal_confidence,'Initiate conversations & express opinions', 'Practise clear, grounded self-expression.',      'times_per_week', '{}'::jsonb,             2, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:16')::uuid, v_user_id, v_goal_confidence,'Reflect on personal achievements',          'Record wins and growth in Journal.',             'times_per_week', '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:17')::uuid, v_user_id, v_goal_confidence,'Practise receiving constructive criticism', 'Listen openly and extract actionable feedback.', 'times_per_week', '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
 
     -- Character and Emotional Intelligence (5 habits)
-    (md5(v_seed_prefix || 'hab:18')::uuid, v_user_id, v_goal_character, 'Practise active listening',                 'Be fully present in conversations.',             'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:19')::uuid, v_user_id, v_goal_character, 'Intentionally check on family and friends', 'Reach out with genuine care.',                   'times_per_week', '{}'::jsonb,             3, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:20')::uuid, v_user_id, v_goal_character, 'Express appreciation',                     'Thank or acknowledge someone intentionally.',    'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:21')::uuid, v_user_id, v_goal_character, 'Practise patience',                        'Pause before reacting under pressure.',          'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:22')::uuid, v_user_id, v_goal_character, 'Reflect on personal interactions & behaviour','Evening check on kindness and composure.',      'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:18')::uuid, v_user_id, v_goal_character, 'Practise active listening',                 'Be fully present in conversations.',             'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:19')::uuid, v_user_id, v_goal_character, 'Intentionally check on family and friends', 'Reach out with genuine care.',                   'times_per_week', '{}'::jsonb,             3, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:20')::uuid, v_user_id, v_goal_character, 'Express appreciation',                     'Thank or acknowledge someone intentionally.',    'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:21')::uuid, v_user_id, v_goal_character, 'Practise patience',                        'Pause before reacting under pressure.',          'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:22')::uuid, v_user_id, v_goal_character, 'Reflect on personal interactions & behaviour','Evening check on kindness and composure.',      'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
 
     -- Intentional Living and Discipline (6 habits)
-    (md5(v_seed_prefix || 'hab:23')::uuid, v_user_id, v_goal_discipline,'Daily priority planning',                  'Identify top priorities before starting the day.', 'daily',        '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:24')::uuid, v_user_id, v_goal_discipline,'Weekly planning every Sunday',             'Review week and set realistic blocks.',          'selected_days',  '{"weekdays":[0]}'::jsonb,1, null,     date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:25')::uuid, v_user_id, v_goal_discipline,'Daily evening reflection',                 'Short evening review in Journal.',               'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:26')::uuid, v_user_id, v_goal_discipline,'Reduce unnecessary social media consumption','Keep social media intentional and bounded.',   'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:27')::uuid, v_user_id, v_goal_discipline,'Review goals monthly',                     'Monthly check-in on Vision 2027 progress.',      'custom',         '{"intervalDays":30}'::jsonb, 1, null, date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:28')::uuid, v_user_id, v_goal_discipline,'Practise deliberate prioritisation',        'Say no to low-value distractions.',              'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:23')::uuid, v_user_id, v_goal_discipline,'Daily priority planning',                  'Identify top priorities before starting the day.', 'daily',        '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:24')::uuid, v_user_id, v_goal_discipline,'Weekly planning every Sunday',             'Review week and set realistic blocks.',          'selected_days',  '{"weekdays":[0]}'::jsonb,1, null,     current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:25')::uuid, v_user_id, v_goal_discipline,'Daily evening reflection',                 'Short evening review in Journal.',               'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:26')::uuid, v_user_id, v_goal_discipline,'Reduce unnecessary social media consumption','Keep social media intentional and bounded.',   'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:27')::uuid, v_user_id, v_goal_discipline,'Review goals monthly',                     'Monthly check-in on Vision 2027 progress.',      'custom',         '{"intervalDays":30}'::jsonb, 1, null, current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:28')::uuid, v_user_id, v_goal_discipline,'Practise deliberate prioritisation',        'Say no to low-value distractions.',              'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
 
     -- Physical Development (1 flexible weekly habit; Mon/Wed/Fri/Sat template in tasks)
-    (md5(v_seed_prefix || 'hab:29')::uuid, v_user_id, v_goal_physical,  'Structured home workout (3–4x/week)',       'Strength, cardio, core, and mobility.',          'times_per_week', '{}'::jsonb,             3, 'sessions',date '2027-01-01', date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:29')::uuid, v_user_id, v_goal_physical,  'Structured home workout (3–4x/week)',       'Strength, cardio, core, and mobility.',          'times_per_week', '{}'::jsonb,             3, 'sessions',current_date, date '2027-12-31'),
 
     -- Personal Presentation and Self-Care (5 daily habits)
-    (md5(v_seed_prefix || 'hab:30')::uuid, v_user_id, v_goal_selfcare,  'Maintain personal hygiene',                'Consistent morning and evening hygiene.',        'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:31')::uuid, v_user_id, v_goal_selfcare,  'Maintain grooming routines',               'Clean, well-kept daily appearance.',             'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:32')::uuid, v_user_id, v_goal_selfcare,  'Maintain consistent personal style',       'Intentional, neat outfit choices.',              'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:33')::uuid, v_user_id, v_goal_selfcare,  'Practise good posture',                    'Mindful upright posture while working/standing.','daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31'),
-    (md5(v_seed_prefix || 'hab:34')::uuid, v_user_id, v_goal_selfcare,  'Healthy sleep and eating habits',          'Consistent sleep window and balanced meals.',    'daily',          '{}'::jsonb,             1, null,      date '2027-01-01', date '2027-12-31')
+    (md5(v_seed_prefix || 'hab:30')::uuid, v_user_id, v_goal_selfcare,  'Maintain personal hygiene',                'Consistent morning and evening hygiene.',        'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:31')::uuid, v_user_id, v_goal_selfcare,  'Maintain grooming routines',               'Clean, well-kept daily appearance.',             'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:32')::uuid, v_user_id, v_goal_selfcare,  'Maintain consistent personal style',       'Intentional, neat outfit choices.',              'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:33')::uuid, v_user_id, v_goal_selfcare,  'Practise good posture',                    'Mindful upright posture while working/standing.','daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31'),
+    (md5(v_seed_prefix || 'hab:34')::uuid, v_user_id, v_goal_selfcare,  'Healthy sleep and eating habits',          'Consistent sleep window and balanced meals.',    'daily',          '{}'::jsonb,             1, null,      current_date, date '2027-12-31')
   on conflict (id) do nothing;
 
   -- ==========================================================================
