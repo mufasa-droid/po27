@@ -346,3 +346,30 @@ export async function logHabitOccurrence(
     throw new Error(error.message);
   }
 }
+
+/**
+ * Updates habits whose active_from is in the future so the user can begin tracking today.
+ */
+export async function activateUpcomingHabitsToday(
+  userId: string,
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const timeZone = profile?.timezone || "Africa/Lagos";
+  const todayDateKey = getLocalDateKey(new Date(), timeZone);
+
+  const { error } = await supabase
+    .from("habits")
+    .update({ active_from: todayDateKey })
+    .eq("user_id", userId)
+    .gt("active_from", todayDateKey);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}

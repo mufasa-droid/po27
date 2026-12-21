@@ -30,7 +30,10 @@ import {
   TASK_PRIORITIES,
 } from "@/features/goals/schemas";
 import type { GoalRecord, GoalsWorkspaceData } from "@/features/goals/types";
-import { logHabitOccurrenceAction } from "@/features/habits/actions";
+import {
+  activateUpcomingHabitsAction,
+  logHabitOccurrenceAction,
+} from "@/features/habits/actions";
 import type { OccurrenceStatus } from "@/features/habits/adherence";
 import type { HabitsWorkspaceData } from "@/features/habits/service";
 import type { InAppNotification } from "@/features/notifications/service";
@@ -140,6 +143,14 @@ export function GoalsWorkspace({
   const todayHabits = (habitsData?.habits ?? []).filter(
     (h) => h.scheduledToday,
   );
+  const upcomingDailyHabits = (habitsData?.habits ?? []).filter(
+    (h) => !h.scheduledToday && habitsData && h.activeFrom > habitsData.todayDateKey,
+  );
+  const visibleTodayHabits =
+    todayHabits.length > 0 ? todayHabits : upcomingDailyHabits;
+  const isPreStartPreview =
+    todayHabits.length === 0 && upcomingDailyHabits.length > 0;
+
   const todayBlocks = (plannerData?.scheduledBlocks ?? []).filter(
     (b) => b.localDateKey === plannerData?.todayDateKey,
   );
@@ -147,10 +158,30 @@ export function GoalsWorkspace({
     (h) => h.cadenceType !== "daily",
   );
 
+  const [checkInError, setCheckInError] = useState<string | null>(null);
+
   const handleHabitCheckIn = (habitId: string, status: OccurrenceStatus) => {
     if (!habitsData) return;
+    setCheckInError(null);
     startTransition(async () => {
-      await logHabitOccurrenceAction(habitId, habitsData.todayDateKey, status);
+      const res = await logHabitOccurrenceAction(
+        habitId,
+        habitsData.todayDateKey,
+        status,
+      );
+      if (!res.ok && res.error) {
+        setCheckInError(res.error);
+      }
+    });
+  };
+
+  const handleActivateEarly = () => {
+    setCheckInError(null);
+    startTransition(async () => {
+      const res = await activateUpcomingHabitsAction();
+      if (!res.ok && res.error) {
+        setCheckInError(res.error);
+      }
     });
   };
 
@@ -639,30 +670,55 @@ export function GoalsWorkspace({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Daily Goal Targets */}
           <Card className="lg:col-span-7">
-            <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
               <div>
-                <CardTitle>Today&apos;s Goal Targets</CardTitle>
+                <CardTitle>
+                  {isPreStartPreview
+                    ? "Vision 2027 Daily Preview (Starts 2027-01-01)"
+                    : "Today's Goal Targets"}
+                </CardTitle>
                 <CardDescription>
-                  Daily actions and routines driving your Vision 2027 goals today
-                  {habitsData ? ` (${habitsData.todayDateKey})` : ""}.
+                  {isPreStartPreview
+                    ? "Your Vision 2027 habits are scheduled to begin on 2027-01-01. You can still check in now as a warm-up or activate them today."
+                    : `Daily actions and routines driving your Vision 2027 goals today${habitsData ? ` (${habitsData.todayDateKey})` : ""}.`}
                 </CardDescription>
               </div>
-              <Link
-                href="/habits"
-                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-              >
-                All Habits
-              </Link>
+              <div className="flex shrink-0 items-center gap-2">
+                {isPreStartPreview ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isMutating}
+                    onClick={handleActivateEarly}
+                  >
+                    Start today
+                  </Button>
+                ) : null}
+                <Link
+                  href="/habits"
+                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                >
+                  All Habits
+                </Link>
+              </div>
             </CardHeader>
-            <CardContent>
-              {todayHabits.length === 0 ? (
+            <CardContent className="space-y-3">
+              {checkInError ? (
+                <p
+                  role="alert"
+                  className="text-xs text-[var(--status-danger-fg)]"
+                >
+                  {checkInError}
+                </p>
+              ) : null}
+              {visibleTodayHabits.length === 0 ? (
                 <EmptyState
-                  title="No daily goal habits scheduled today"
+                  title="No daily goal habits configured yet"
                   description="Switch to Yearly Goals to view your programme, or add a habit on the Habits page."
                 />
               ) : (
                 <ul className="divide-y divide-[var(--border-subtle)]">
-                  {todayHabits.map((habit) => {
+                  {visibleTodayHabits.map((habit) => {
                     const parentGoal = habit.goalId
                       ? goalTitleMap.get(habit.goalId)
                       : null;

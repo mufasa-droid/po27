@@ -29,6 +29,7 @@ vi.mock("@/features/goals/actions", () => ({
 
 vi.mock("@/features/habits/actions", () => ({
   logHabitOccurrenceAction: vi.fn(async () => ({ ok: true })),
+  activateUpcomingHabitsAction: vi.fn(async () => ({ ok: true })),
 }));
 
 const sampleWorkspace: GoalsWorkspaceData = {

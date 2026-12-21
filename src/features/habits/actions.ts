@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { createHabitSchema, logHabitOccurrenceSchema } from "./schemas";
-import { createHabit, logHabitOccurrence } from "./service";
+import {
+  activateUpcomingHabitsToday,
+  createHabit,
+  logHabitOccurrence,
+} from "./service";
 
 export interface HabitActionResult {
   ok: boolean;
@@ -73,11 +77,30 @@ export async function logHabitOccurrenceAction(
   try {
     await logHabitOccurrence(user.id, parsed.data);
     revalidatePath("/habits");
+    revalidatePath("/goals");
+    revalidatePath("/");
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to log occurrence.",
+    };
+  }
+}
+
+export async function activateUpcomingHabitsAction(): Promise<HabitActionResult> {
+  const { user } = await requireAuthenticatedUser();
+  try {
+    await activateUpcomingHabitsToday(user.id);
+    revalidatePath("/habits");
+    revalidatePath("/goals");
+    revalidatePath("/");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Failed to activate habits.",
     };
   }
 }
