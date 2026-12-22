@@ -1,18 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getSafeNextPath } from "@/lib/auth/redirect";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-function getSafeNextPath(nextParam: string | null): string {
-  if (!nextParam || !nextParam.startsWith("/") || nextParam.startsWith("//")) {
-    return "/";
-  }
-  return nextParam;
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
-  const nextPath = getSafeNextPath(searchParams.get("next"));
+  const nextPath = getSafeNextPath(searchParams.get("next"), origin);
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}/login?error=unconfigured`);

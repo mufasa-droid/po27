@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isEmailAllowed } from "@/lib/auth/allowlist";
+import { getSafeNextPath } from "@/lib/auth/redirect";
 import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 
 describe("Environment validation", () => {
@@ -52,5 +53,23 @@ describe("Private access email allowlist", () => {
     expect(isEmailAllowed("owner@example.com", allowlist)).toBe(true);
     expect(isEmailAllowed("stranger@example.com", allowlist)).toBe(false);
     expect(isEmailAllowed(undefined, allowlist)).toBe(false);
+  });
+});
+
+describe("Safe post-auth redirect validation", () => {
+  const origin = "https://growth.example.com";
+
+  it("allows same-origin relative paths and preserves query/hash", () => {
+    expect(getSafeNextPath("/goals?tab=today#top", origin)).toBe(
+      "/goals?tab=today#top",
+    );
+  });
+
+  it("rejects protocol-relative, backslash, and external URLs", () => {
+    expect(getSafeNextPath(null, origin)).toBe("/");
+    expect(getSafeNextPath("https://evil.example/phish", origin)).toBe("/");
+    expect(getSafeNextPath("//evil.example/phish", origin)).toBe("/");
+    expect(getSafeNextPath("/\\evil.example/phish", origin)).toBe("/");
+    expect(getSafeNextPath("/goals\\..\\admin", origin)).toBe("/");
   });
 });

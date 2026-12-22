@@ -44,6 +44,8 @@ describe("PWA manifest & security headers", () => {
     expect(m.name).toBe("Personal Growth OS");
     expect(m.start_url).toBe("/");
     expect(m.display).toBe("standalone");
+    expect(m.background_color).toBe("#f8f7fc");
+    expect(m.theme_color).toBe("#5046e5");
     expect(m.icons?.[0]?.src).toBe("/icon.svg");
   });
 

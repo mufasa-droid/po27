@@ -9,7 +9,18 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -39,8 +50,26 @@ self.addEventListener("push", (event) => {
   );
 });
 
+function resolveSafeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.startsWith("/")) {
+    return "/";
+  }
+  if (rawUrl.startsWith("//") || rawUrl.includes("\\")) {
+    return "/";
+  }
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin !== self.location.origin) {
+      return "/";
+    }
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  const targetUrl = resolveSafeNotificationUrl(event.notification.data?.url);
   event.waitUntil(self.clients.openWindow(targetUrl));
 });

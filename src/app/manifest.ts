@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Plan deliberately, act consistently, understand progress, and improve intelligently.",
     start_url: "/",
     display: "standalone",
-    background_color: "#faf9f6",
-    theme_color: "#1e4e55",
+    background_color: "#f8f7fc",
+    theme_color: "#5046e5",
     icons: [
       {
         src: "/icon.svg",

@@ -18,8 +18,6 @@ export async function deleteAccountAction(
   }
 
   const { user } = await requireAuthenticatedUser();
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.auth.admin.deleteUser(user.id);
@@ -29,6 +27,11 @@ export async function deleteAccountAction(
     });
     return { error: "Unable to delete account. Please try again." };
   }
+
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut().catch(() => {
+    // User is already deleted; proceed to login redirect.
+  });
 
   logEvent("info", "account.deleted", {
     metadata: { userId: user.id },

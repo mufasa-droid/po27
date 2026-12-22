@@ -105,13 +105,15 @@ Exit criteria:
 - Schema validation and safety tests pass.
 - User can opt out of AI context use.
 
-## Phase 7 — Notification channels ✅ Complete
+## Phase 7 — Notification channels ✅ Complete (Dry-run adapters)
 Deliverables:
-- Web Push subscription and delivery.
-- Email provider integration.
+- Web Push subscription and delivery (dry-run adapter until VAPID keys are approved).
+- Email provider adapter interface (dry-run adapter until an email provider is approved).
 - Quiet hours and channel preferences.
 - Retry and deduplication.
 - Delivery status UI.
+
+Note: Live external Web Push/Email sending and a background cron/worker to fire scheduled reminders automatically remain deferred until approved.
 
 Exit criteria:
 - Permission and consent are explicit.
@@ -119,18 +121,18 @@ Exit criteria:
 - Failure and unsubscribe flows work.
 - WhatsApp remains disabled unless separately approved.
 
-## Phase 8 — Polish, PWA and operational readiness ✅ Complete
+## Phase 8 — Polish, PWA and operational readiness ✅ Complete (Local/Core MVP)
 Deliverables:
 - PWA installability.
-- Offline-friendly read experience where practical.
+- Offline-friendly fallback page (`public/offline.html`).
 - Accessibility review.
 - Security review.
-- Error monitoring.
-- Backup/export and deletion verification.
-- Performance pass.
+- Structured, redacted logging (external error monitoring sink deferred).
+- JSON export (Phase 2–5 tables; Phase 6–7 export pending) and account deletion.
+- Performance pass (query bounds & lazy side-panel loading tracked as follow-up).
 
 Exit criteria:
-- Production readiness checklist passed.
+- Production readiness checklist reviewed with deferred items tracked honestly.
 - No critical/high security issue outstanding.
 - Restore/export process tested.
 

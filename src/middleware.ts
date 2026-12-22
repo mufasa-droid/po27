@@ -3,7 +3,14 @@ import { createServerClient } from "@supabase/ssr";
 import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 import { isEmailAllowed } from "@/lib/auth/allowlist";
 
-const PUBLIC_PATHS = new Set(["/login", "/auth/callback", "/api/health"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/auth/callback",
+  "/api/health",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/offline.html",
+]);
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.has(pathname);
@@ -73,6 +80,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
