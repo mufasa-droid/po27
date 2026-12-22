@@ -46,6 +46,7 @@ export function getAllowedEmails(): string[] {
 export function getAiConfig(): {
   provider: "mock" | "openai_compatible";
   apiKey: string | undefined;
+  baseUrl: string;
   model: string;
 } {
   const rawProvider = (process.env.AI_PROVIDER ?? "mock").trim().toLowerCase();
@@ -53,9 +54,14 @@ export function getAiConfig(): {
   const provider =
     rawProvider === "openai_compatible" && apiKey ? "openai_compatible" : "mock";
 
+  const rawBaseUrl = (
+    process.env.AI_BASE_URL?.trim() || "https://api.openai.com/v1"
+  ).replace(/\/+$/, "");
+
   return {
     provider,
     apiKey,
+    baseUrl: rawBaseUrl,
     model:
       process.env.AI_MODEL?.trim() ||
       (provider === "mock" ? "local-mock-coach-v1" : "gpt-4o-mini"),

@@ -193,17 +193,40 @@ export class MockCoachProvider implements AiProvider {
 }
 
 /**
+ * Parses JSON returned by an LLM, stripping optional Markdown code fences.
+ * Returns null when the content is not valid JSON.
+ */
+export function parseAiJsonContent(content: string): unknown | null {
+  const trimmed = content.trim();
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(unfenced);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Optional OpenAI-compatible HTTP provider (only active when AI_PROVIDER=openai_compatible + AI_API_KEY).
  */
 export class OpenAiCompatibleProvider implements AiProvider {
   readonly providerName = "openai_compatible";
+  private readonly endpointUrl: string;
+
   constructor(
     readonly modelName: string,
     private readonly apiKey: string,
-  ) {}
+    baseUrl = "https://api.openai.com/v1",
+  ) {
+    this.endpointUrl = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  }
 
   async generateInsight(input: AiGenerateInput): Promise<AiGenerateOutput> {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetch(this.endpointUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -235,10 +258,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
       choices?: Array<{ message?: { content?: string } }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number };
     };
-    const content = payload.choices?.[0]?.message?.content ?? "{}";
+    const content = payload.choices?.[0]?.message?.content ?? "";
+    const parsedJson = parseAiJsonContent(content);
 
     return {
-      rawJson: JSON.parse(content),
+      rawJson: parsedJson,
       inputTokens: payload.usage?.prompt_tokens ?? 0,
       outputTokens: payload.usage?.completion_tokens ?? 0,
     };

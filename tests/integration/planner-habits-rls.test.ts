@@ -124,13 +124,13 @@ describe.skipIf(!hasLiveSupabase)(
       await clientA
         .from("notifications")
         .upsert(notifPayload, {
-          onConflict: "deduplication_key",
+          onConflict: "user_id,deduplication_key",
           ignoreDuplicates: true,
         });
       await clientA
         .from("notifications")
         .upsert(notifPayload, {
-          onConflict: "deduplication_key",
+          onConflict: "user_id,deduplication_key",
           ignoreDuplicates: true,
         });
 

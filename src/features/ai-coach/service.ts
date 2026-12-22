@@ -46,7 +46,7 @@ export interface CoachWorkspaceData {
 function getActiveAiProvider(): AiProvider {
   const cfg = getAiConfig();
   if (cfg.provider === "openai_compatible" && cfg.apiKey) {
-    return new OpenAiCompatibleProvider(cfg.model, cfg.apiKey);
+    return new OpenAiCompatibleProvider(cfg.model, cfg.apiKey, cfg.baseUrl);
   }
   return new MockCoachProvider();
 }
@@ -200,14 +200,18 @@ export async function runCoachAnalysis(
       .select("id")
       .single();
 
-    if (!insertError && inserted) {
-      await supabase.from("recommendation_events").insert({
-        user_id: userId,
-        recommendation_id: inserted.id,
-        event_type: "generated",
-        event_payload: { mode: input.mode },
-      });
+    if (insertError || !inserted) {
+      throw new Error(
+        `Failed to save assistant recommendation: ${insertError?.message ?? "unknown error"}`,
+      );
     }
+
+    await supabase.from("recommendation_events").insert({
+      user_id: userId,
+      recommendation_id: inserted.id,
+      event_type: "generated",
+      event_payload: { mode: input.mode },
+    });
   }
 
   return {
@@ -243,11 +247,23 @@ export async function decideRecommendation(
   const nowIso = new Date().toISOString();
 
   if (input.decision === "dismiss") {
-    await supabase
+    const { data: claimed, error: dismissError } = await supabase
       .from("recommendations")
       .update({ status: "dismissed", decided_at: nowIso })
       .eq("id", rec.id)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+
+    if (dismissError) {
+      throw new Error(
+        `Failed to dismiss recommendation: ${dismissError.message}`,
+      );
+    }
+    if (!claimed) {
+      throw new Error("This recommendation has already been decided.");
+    }
 
     await supabase.from("recommendation_events").insert({
       user_id: userId,
@@ -270,60 +286,81 @@ export async function decideRecommendation(
     throw new Error("Stored recommendation action is invalid.");
   }
 
-  const action = parsedAction.data;
-  const overrideTitle = input.editedTitle?.trim();
-
-  if (action.type === "create_and_schedule_task") {
-    const title = overrideTitle || action.title;
-    const taskId = await createTask(userId, {
-      goalId: action.goalId,
-      title,
-      description: "Scheduled via approved AI Coach proposal",
-      status: "inbox",
-      priority: action.priority,
-    });
-    await scheduleTaskTimeBlock(userId, {
-      taskId,
-      dateKey: action.dateKey,
-      startTime: action.startTime,
-      endTime: action.endTime,
-    });
-  } else if (action.type === "create_reminder") {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("timezone")
-      .eq("id", userId)
-      .maybeSingle();
-    const timeZone = profile?.timezone || "Africa/Lagos";
-    const scheduledAtIso = localDateTimeToUtcIso(
-      action.dateKey,
-      action.time,
-      timeZone,
-    );
-    await createInAppReminder(userId, {
-      type: "ai_approved_reminder",
-      title: overrideTitle || action.title,
-      body: action.body,
-      scheduledAtIso,
-      deduplicationKey: `ai-rec:${rec.id}`,
-      payload: { recommendationId: rec.id },
-    });
-  } else if (action.type === "create_task") {
-    await createTask(userId, {
-      goalId: action.goalId,
-      title: overrideTitle || action.title,
-      description: "Created via approved AI Coach proposal",
-      status: "inbox",
-      priority: action.priority,
-      estimatedMinutes: action.estimatedMinutes,
-    });
-  }
-
-  await supabase
+  // Atomically claim the recommendation before executing side effects to prevent double-click duplicates.
+  const { data: claimed, error: claimError } = await supabase
     .from("recommendations")
     .update({ status: "accepted", decided_at: nowIso })
     .eq("id", rec.id)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) {
+    throw new Error(`Failed to claim recommendation: ${claimError.message}`);
+  }
+  if (!claimed) {
+    throw new Error("This recommendation has already been decided.");
+  }
+
+  const action = parsedAction.data;
+  const overrideTitle = input.editedTitle?.trim();
+
+  try {
+    if (action.type === "create_and_schedule_task") {
+      const title = overrideTitle || action.title;
+      const taskId = await createTask(userId, {
+        goalId: action.goalId,
+        title,
+        description: "Scheduled via approved AI Coach proposal",
+        status: "inbox",
+        priority: action.priority,
+      });
+      await scheduleTaskTimeBlock(userId, {
+        taskId,
+        dateKey: action.dateKey,
+        startTime: action.startTime,
+        endTime: action.endTime,
+      });
+    } else if (action.type === "create_reminder") {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("timezone")
+        .eq("id", userId)
+        .maybeSingle();
+      const timeZone = profile?.timezone || "Africa/Lagos";
+      const scheduledAtIso = localDateTimeToUtcIso(
+        action.dateKey,
+        action.time,
+        timeZone,
+      );
+      await createInAppReminder(userId, {
+        type: "ai_approved_reminder",
+        title: overrideTitle || action.title,
+        body: action.body,
+        scheduledAtIso,
+        deduplicationKey: `ai-rec:${rec.id}`,
+        payload: { recommendationId: rec.id },
+      });
+    } else if (action.type === "create_task") {
+      await createTask(userId, {
+        goalId: action.goalId,
+        title: overrideTitle || action.title,
+        description: "Created via approved AI Coach proposal",
+        status: "inbox",
+        priority: action.priority,
+        estimatedMinutes: action.estimatedMinutes,
+      });
+    }
+  } catch (sideEffectError) {
+    // Release claim so the user can retry after resolving the error (e.g. overlap conflict).
+    await supabase
+      .from("recommendations")
+      .update({ status: "pending", decided_at: null })
+      .eq("id", rec.id)
+      .eq("user_id", userId);
+    throw sideEffectError;
+  }
 
   await supabase.from("recommendation_events").insert({
     user_id: userId,

@@ -39,7 +39,7 @@ export async function createInAppReminder(
       status: "sent",
       deduplication_key: input.deduplicationKey,
     },
-    { onConflict: "deduplication_key", ignoreDuplicates: true },
+    { onConflict: "user_id,deduplication_key", ignoreDuplicates: true },
   );
 
   if (error) {

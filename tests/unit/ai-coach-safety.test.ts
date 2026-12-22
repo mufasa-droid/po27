@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { filterPermittedReflections } from "@/features/ai-coach/privacy";
 import { COACH_SYSTEM_INSTRUCTIONS } from "@/features/ai-coach/prompts";
 import { coachInsightSchema } from "@/features/ai-coach/schemas";
+
+vi.mock("server-only", () => ({}));
+import { parseAiJsonContent } from "@/lib/ai/provider";
 
 describe("AI Coach structured output & approval safety", () => {
   it("accepts valid structured output with requiresApproval: true", () => {
@@ -84,5 +87,13 @@ describe("AI Coach privacy & domain safeguards", () => {
     expect(COACH_SYSTEM_INSTRUCTIONS).toMatch(/Fitness & health/i);
     expect(COACH_SYSTEM_INSTRUCTIONS).toMatch(/Finance/i);
     expect(COACH_SYSTEM_INSTRUCTIONS).toMatch(/requiresApproval: true/i);
+  });
+
+  it("parses JSON responses safely and strips optional code fences", () => {
+    expect(parseAiJsonContent('{"summary":"ok"}')).toEqual({ summary: "ok" });
+    expect(parseAiJsonContent('```json\n{"summary":"fenced"}\n```')).toEqual({
+      summary: "fenced",
+    });
+    expect(parseAiJsonContent("not valid json {")).toBeNull();
   });
 });
