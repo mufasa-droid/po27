@@ -44,69 +44,121 @@ export async function getInsightsSnapshot(
 ): Promise<InsightsSnapshot> {
   const supabase = await createSupabaseServerClient();
 
-  const [
-    profileRes,
-    goalsRes,
-    milestonesRes,
-    tasksRes,
-    habitsRes,
-    occRes,
-    logsRes,
-    reflectionsRes,
-  ] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("timezone")
-      .eq("id", userId)
-      .maybeSingle(),
-    supabase
-      .from("goals")
-      .select("*")
-      .eq("user_id", userId)
-      .in("status", ["active", "paused", "completed"]),
-    supabase.from("milestones").select("goal_id, status").eq("user_id", userId),
-    supabase
-      .from("tasks")
-      .select("id, status, estimated_minutes, scheduled_start_at, occurrence_date, recurrence_rule")
-      .eq("user_id", userId)
-      .is("recurrence_rule", null),
-    supabase.from("habits").select("*").eq("user_id", userId),
-    supabase
-      .from("habit_occurrences")
-      .select("habit_id, scheduled_for, status")
-      .eq("user_id", userId),
-    supabase
-      .from("activity_logs")
-      .select("duration_minutes, started_at, created_at")
-      .eq("user_id", userId),
-    supabase
-      .from("reflections")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId),
-  ]);
+  const [profileRes, goalsRes, milestonesRes, habitsRes, reflectionsRes] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("timezone")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase
+        .from("goals")
+        .select("*")
+        .eq("user_id", userId)
+        .in("status", ["active", "paused", "completed"]),
+      supabase.from("milestones").select("goal_id, status").eq("user_id", userId),
+      supabase.from("habits").select("*").eq("user_id", userId),
+      supabase
+        .from("reflections")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId),
+    ]);
+
+  if (profileRes.error) {
+    throw new Error(`Failed to load profile: ${profileRes.error.message}`);
+  }
+  if (goalsRes.error) {
+    throw new Error(`Failed to load goals: ${goalsRes.error.message}`);
+  }
+  if (milestonesRes.error) {
+    throw new Error(`Failed to load milestones: ${milestonesRes.error.message}`);
+  }
+  if (habitsRes.error) {
+    throw new Error(`Failed to load habits: ${habitsRes.error.message}`);
+  }
+  if (reflectionsRes.error) {
+    throw new Error(
+      `Failed to load reflections count: ${reflectionsRes.error.message}`,
+    );
+  }
 
   const timeZone = profileRes.data?.timezone || "Africa/Lagos";
   const windowEnd = getLocalDateKey(new Date(), timeZone);
   const windowStart = addDaysToDateKey(windowEnd, -(rangeDays - 1));
+  const windowStartBufIso = `${addDaysToDateKey(windowStart, -2)}T00:00:00.000Z`;
+
+  const [scheduledTasksRes, datedTasksRes, occRes, logsRes] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select(
+        "id, status, estimated_minutes, scheduled_start_at, occurrence_date",
+      )
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .gte("scheduled_start_at", windowStartBufIso),
+    supabase
+      .from("tasks")
+      .select(
+        "id, status, estimated_minutes, scheduled_start_at, occurrence_date",
+      )
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .is("scheduled_start_at", null)
+      .gte("occurrence_date", windowStart),
+    supabase
+      .from("habit_occurrences")
+      .select("habit_id, scheduled_for, status")
+      .eq("user_id", userId)
+      .gte("scheduled_for", windowStart),
+    supabase
+      .from("activity_logs")
+      .select("duration_minutes, started_at, created_at")
+      .eq("user_id", userId)
+      .or(`started_at.gte.${windowStartBufIso},created_at.gte.${windowStartBufIso}`),
+  ]);
+
+  if (scheduledTasksRes.error) {
+    throw new Error(
+      `Failed to load scheduled tasks: ${scheduledTasksRes.error.message}`,
+    );
+  }
+  if (datedTasksRes.error) {
+    throw new Error(
+      `Failed to load dated tasks: ${datedTasksRes.error.message}`,
+    );
+  }
+  if (occRes.error) {
+    throw new Error(
+      `Failed to load habit occurrences: ${occRes.error.message}`,
+    );
+  }
+  if (logsRes.error) {
+    throw new Error(`Failed to load activity logs: ${logsRes.error.message}`);
+  }
 
   const windowDateKeys: string[] = [];
   for (let i = 0; i < rangeDays; i += 1) {
     windowDateKeys.push(addDaysToDateKey(windowStart, i));
   }
 
-  const taskInputs: PlannedTaskMetricInput[] = (tasksRes.data ?? []).map(
-    (row) => {
-      const localDateKey = row.scheduled_start_at
-        ? getLocalDateKey(new Date(row.scheduled_start_at), timeZone)
-        : row.occurrence_date;
-      return {
-        id: row.id,
-        localDateKey,
-        status: row.status,
-        estimatedMinutes: row.estimated_minutes,
-      };
-    },
-  );
+  const seenTaskIds = new Set<string>();
+  const taskInputs: PlannedTaskMetricInput[] = [];
+  for (const row of [
+    ...(scheduledTasksRes.data ?? []),
+    ...(datedTasksRes.data ?? []),
+  ]) {
+    if (seenTaskIds.has(row.id)) continue;
+    seenTaskIds.add(row.id);
+    const localDateKey = row.scheduled_start_at
+      ? getLocalDateKey(new Date(row.scheduled_start_at), timeZone)
+      : row.occurrence_date;
+    taskInputs.push({
+      id: row.id,
+      localDateKey,
+      status: row.status,
+      estimatedMinutes: row.estimated_minutes,
+    });
+  }
 
   const logInputs = (logsRes.data ?? []).map((row) => ({
     localDateKey: getLocalDateKey(

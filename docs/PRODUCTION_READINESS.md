@@ -9,6 +9,6 @@
 - [x] **PWA & Offline**: `src/app/manifest.ts`, `public/icon.svg`, `public/sw.js` (same-origin click validation + cache cleanup), `public/offline.html`, and production registration in `src/app/layout.tsx` configured.
 - [x] **Accessibility**: Semantic landmarks, skip-to-content link, visible `:focus-visible` rings, keyboard-dismissible drawers/panels, and `prefers-reduced-motion` support.
 - [x] **Account Deletion**: Confirmation-gated account deletion (`deleteAccountAction`) deletes the auth user before signing out.
-- [ ] **Full JSON Export**: `/api/export` currently exports Phase 2–5 tables and should be extended to Phase 6–7 tables with query error checks.
+- [x] **Full JSON Export**: `/api/export` exports Phase 2–7 tables (omitting push keys/endpoints) and fails fast on query errors instead of returning silently truncated data.
 - [ ] **Live Notification Delivery & Scheduler**: Web Push and Email currently use dry-run adapters (`src/features/notifications/delivery.ts`), and no cron/worker is running to dispatch due reminders automatically.
 - [ ] **External Hosting & Providers**: Deferred until explicit user approval to deploy publicly or enable paid/external notification & AI credentials.

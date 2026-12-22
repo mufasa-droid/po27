@@ -3,6 +3,7 @@ import { recordAuditEvent } from "@/lib/audit/logger";
 import { createInAppReminder } from "@/features/notifications/service";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
+  addDaysToDateKey,
   formatTimeInTimezone,
   getLocalDateKey,
   getWeekDateKeys,
@@ -86,23 +87,30 @@ async function materializeRecurringTasksForDates(
 
   if (error || !templates || templates.length === 0) return;
 
+  const templateIds = templates.map((t) => t.id);
+  const { data: existingRows } = await supabase
+    .from("tasks")
+    .select("parent_task_id, occurrence_date")
+    .eq("user_id", userId)
+    .in("parent_task_id", templateIds)
+    .in("occurrence_date", [...dateKeys]);
+
+  const existingByTemplate = new Map<string, Set<string>>();
+  for (const row of existingRows ?? []) {
+    const parentId = row.parent_task_id as string | null;
+    const occDate = row.occurrence_date as string | null;
+    if (!parentId || !occDate) continue;
+    const set = existingByTemplate.get(parentId) ?? new Set<string>();
+    set.add(occDate);
+    existingByTemplate.set(parentId, set);
+  }
+
+  const rowsToInsert: Array<Record<string, unknown>> = [];
   for (const template of templates) {
     const rule = template.recurrence_rule as RecurrenceRule | null;
     if (!rule || !rule.frequency || !rule.startTime) continue;
 
-    const { data: existingRows } = await supabase
-      .from("tasks")
-      .select("occurrence_date")
-      .eq("user_id", userId)
-      .eq("parent_task_id", template.id)
-      .in("occurrence_date", [...dateKeys]);
-
-    const existingDates = new Set(
-      (existingRows ?? [])
-        .map((r) => r.occurrence_date as string | null)
-        .filter((d): d is string => Boolean(d)),
-    );
-
+    const existingDates = existingByTemplate.get(template.id) ?? new Set();
     for (const dateKey of dateKeys) {
       if (!shouldOccurOnDate(rule, dateKey)) continue;
       if (existingDates.has(dateKey)) continue;
@@ -114,7 +122,7 @@ async function materializeRecurringTasksForDates(
       );
       const endIso = localDateTimeToUtcIso(dateKey, endHHMM, timeZone);
 
-      const { error: insertError } = await supabase.from("tasks").insert({
+      rowsToInsert.push({
         user_id: userId,
         goal_id: template.goal_id,
         parent_task_id: template.id,
@@ -128,8 +136,27 @@ async function materializeRecurringTasksForDates(
         scheduled_end_at: endIso,
         occurrence_date: dateKey,
       });
+    }
+  }
 
-      if (insertError && insertError.code !== "23505") {
+  if (rowsToInsert.length > 0) {
+    // Use insert (not upsert) because tasks_parent_occurrence_unique_idx is a partial unique index.
+    const { error: insertError } = await supabase
+      .from("tasks")
+      .insert(rowsToInsert);
+
+    if (insertError) {
+      if (insertError.code === "23505") {
+        // Concurrent render already inserted one or more occurrences; insert remaining individually.
+        for (const row of rowsToInsert) {
+          const { error: singleErr } = await supabase.from("tasks").insert(row);
+          if (singleErr && singleErr.code !== "23505") {
+            throw new Error(
+              `Failed to materialize recurring task: ${singleErr.message}`,
+            );
+          }
+        }
+      } else {
         throw new Error(
           `Failed to materialize recurring task: ${insertError.message}`,
         );
@@ -163,6 +190,16 @@ export async function getPlannerWorkspaceData(
       .order("title", { ascending: true }),
   ]);
 
+  if (profileRes.error) {
+    throw new Error(`Failed to load profile: ${profileRes.error.message}`);
+  }
+  if (prefsRes.error) {
+    throw new Error(`Failed to load preferences: ${prefsRes.error.message}`);
+  }
+  if (goalsRes.error) {
+    throw new Error(`Failed to load goals: ${goalsRes.error.message}`);
+  }
+
   const timeZone = profileRes.data?.timezone || "Africa/Lagos";
   const weekStartsOn = (profileRes.data?.week_starts_on ||
     "monday") as WeekStartsOn;
@@ -181,17 +218,40 @@ export async function getPlannerWorkspaceData(
 
   await materializeRecurringTasksForDates(userId, timeZone, weekDateKeys);
 
-  const { data: taskRows, error: tasksError } = await supabase
-    .from("tasks")
-    .select("*")
-    .eq("user_id", userId)
-    .is("recurrence_rule", null)
-    .order("scheduled_start_at", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: false });
+  // Bounded queries: visible week (with 1-day UTC margin) + active unscheduled inbox.
+  const weekStartBufIso = `${addDaysToDateKey(weekDateKeys[0]!, -1)}T00:00:00.000Z`;
+  const weekEndBufIso = `${addDaysToDateKey(weekDateKeys[weekDateKeys.length - 1]!, 1)}T23:59:59.999Z`;
 
-  if (tasksError) {
-    throw new Error(tasksError.message);
+  const [weekTasksRes, inboxTasksRes] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("*")
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .gte("scheduled_start_at", weekStartBufIso)
+      .lte("scheduled_start_at", weekEndBufIso)
+      .order("scheduled_start_at", { ascending: true, nullsFirst: false }),
+    supabase
+      .from("tasks")
+      .select("*")
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .is("scheduled_start_at", null)
+      .not("status", "in", "(completed,cancelled)")
+      .order("created_at", { ascending: false }),
+  ]);
+
+  if (weekTasksRes.error) {
+    throw new Error(weekTasksRes.error.message);
   }
+  if (inboxTasksRes.error) {
+    throw new Error(inboxTasksRes.error.message);
+  }
+
+  const taskRows = [
+    ...(weekTasksRes.data ?? []),
+    ...(inboxTasksRes.data ?? []),
+  ];
 
   const allItems: PlannerTaskItem[] = (taskRows ?? []).map((row) => {
     const startAt = row.scheduled_start_at as string | null;

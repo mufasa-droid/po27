@@ -2,18 +2,16 @@ import type { ReactNode } from "react";
 import { AppShell, type ShellNotification } from "@/components/layout/app-shell";
 import {
   decideRecommendationAction,
+  loadCoachWorkspaceAction,
   runCoachAnalysisAction,
 } from "@/features/ai-coach/actions";
-import { CoachPanelContent } from "@/features/ai-coach/components/coach-panel-content";
-import {
-  getCoachWorkspaceData,
-  type CoachWorkspaceData,
-} from "@/features/ai-coach/service";
+import { LazyCoachPanel } from "@/features/ai-coach/components/lazy-coach-panel";
 import { signOutAction } from "@/features/auth/actions";
 import { markNotificationReadAction } from "@/features/notifications/actions";
 import { listInAppNotifications } from "@/features/notifications/service";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
+import { logEvent } from "@/lib/logging/logger";
 
 export default async function AuthenticatedAppLayout({
   children,
@@ -27,15 +25,14 @@ export default async function AuthenticatedAppLayout({
     let notifications: ShellNotification[] = [];
     try {
       notifications = await listInAppNotifications(user.id, 10);
-    } catch {
+    } catch (err) {
+      logEvent("error", "layout.notifications_fetch_failed", {
+        metadata: {
+          userId: user.id,
+          reason: err instanceof Error ? err.message : "unknown",
+        },
+      });
       notifications = [];
-    }
-
-    let coachData: CoachWorkspaceData | null = null;
-    try {
-      coachData = await getCoachWorkspaceData(user.id);
-    } catch {
-      coachData = null;
     }
 
     return (
@@ -46,14 +43,11 @@ export default async function AuthenticatedAppLayout({
         notifications={notifications}
         markNotificationReadAction={markNotificationReadAction}
         assistantPanel={
-          coachData ? (
-            <CoachPanelContent
-              data={coachData}
-              runCoachAnalysisAction={runCoachAnalysisAction}
-              decideRecommendationAction={decideRecommendationAction}
-              compact
-            />
-          ) : undefined
+          <LazyCoachPanel
+            loadCoachWorkspaceAction={loadCoachWorkspaceAction}
+            runCoachAnalysisAction={runCoachAnalysisAction}
+            decideRecommendationAction={decideRecommendationAction}
+          />
         }
       >
         {children}

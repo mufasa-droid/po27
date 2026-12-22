@@ -1,4 +1,4 @@
-import { addDaysToDateKey } from "@/lib/time/timezone";
+import { addDaysToDateKey, getIsoWeekKey, getWeekDateKeys } from "@/lib/time/timezone";
 import type { OccurrenceStatus } from "./adherence";
 import {
   isHabitScheduledOnDate,
@@ -13,15 +13,59 @@ export interface HeatmapCell {
 }
 
 /**
- * Counts consecutive scheduled days completed ending on or before todayDateKey.
- * Rest days and `not_applicable` occurrences do not break the streak.
+ * Counts consecutive completed sessions ending on or before todayDateKey.
+ * - For date-bound habits: rest days and `not_applicable` occurrences never break the streak.
+ * - For `times_per_week` habits: evaluates week-by-week against `targetPerPeriod` so rest days
+ *   never break the streak while still requiring weekly targets to be met in completed weeks.
  */
 export function computeHabitStreakDays(
   habit: HabitCadenceDefinition,
   occurrences: readonly { scheduledFor: string; status: OccurrenceStatus }[],
   todayDateKey: string,
-  maxLookbackDays = 90,
+  maxLookbackDays = 400,
 ): number {
+  if (habit.cadenceType === "times_per_week") {
+    const completedByWeek = new Map<string, number>();
+    for (const occ of occurrences) {
+      if (occ.scheduledFor > todayDateKey || occ.scheduledFor < habit.activeFrom) {
+        continue;
+      }
+      if (occ.status === "completed") {
+        const weekKey = getIsoWeekKey(occ.scheduledFor);
+        completedByWeek.set(weekKey, (completedByWeek.get(weekKey) ?? 0) + 1);
+      }
+    }
+
+    const target = Math.max(1, habit.targetPerPeriod);
+    const maxWeeks = Math.ceil(maxLookbackDays / 7);
+    let streak = 0;
+
+    for (let weekOffset = 0; weekOffset < maxWeeks; weekOffset += 1) {
+      const anchorDate = addDaysToDateKey(todayDateKey, -weekOffset * 7);
+      const weekDates = getWeekDateKeys(anchorDate, "monday");
+      const weekStart = weekDates[0]!;
+      const weekEnd = weekDates[6]!;
+      if (weekEnd < habit.activeFrom) break;
+
+      const weekKey = getIsoWeekKey(weekStart);
+      const completedCount = completedByWeek.get(weekKey) ?? 0;
+
+      if (weekOffset === 0) {
+        // Current week is still in progress: keep any completions so far without failing on unlogged days.
+        streak += completedCount;
+        continue;
+      }
+
+      if (completedCount >= target) {
+        streak += completedCount;
+      } else {
+        break;
+      }
+    }
+
+    return streak;
+  }
+
   const byDate = new Map(occurrences.map((o) => [o.scheduledFor, o.status]));
   let streak = 0;
 

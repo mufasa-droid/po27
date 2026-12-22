@@ -83,8 +83,14 @@ export async function getHabitsWorkspaceData(
       .order("title", { ascending: true }),
   ]);
 
+  if (profileRes.error) {
+    throw new Error(`Failed to load profile: ${profileRes.error.message}`);
+  }
   if (habitsRes.error) {
     throw new Error(habitsRes.error.message);
+  }
+  if (goalsRes.error) {
+    throw new Error(`Failed to load goals: ${goalsRes.error.message}`);
   }
 
   const timeZone = profileRes.data?.timezone || "Africa/Lagos";
@@ -94,7 +100,7 @@ export async function getHabitsWorkspaceData(
   const weekDateKeys = getWeekDateKeys(todayDateKey, weekStartsOn);
   const window7dStart = addDaysToDateKey(todayDateKey, -6);
   const window30dStart = addDaysToDateKey(todayDateKey, -29);
-  const queryStart = addDaysToDateKey(todayDateKey, -89);
+  const queryStart = addDaysToDateKey(todayDateKey, -400);
 
   const { data: occRows, error: occError } = await supabase
     .from("habit_occurrences")

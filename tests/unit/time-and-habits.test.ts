@@ -181,4 +181,50 @@ describe("Habit cadence and adherence", () => {
     expect(heatmap[83]?.level).toBe(4);
     expect(heatmap[0]?.level).toBe(0);
   });
+
+  it("tracks daily streaks past 90 days for full-year programmes", () => {
+    const habit = {
+      cadenceType: "daily" as const,
+      cadenceConfig: {},
+      targetPerPeriod: 1,
+      activeFrom: "2026-08-01",
+      activeUntil: null,
+    };
+
+    const occurrences = Array.from({ length: 120 }, (_, i) => {
+      const dt = new Date(Date.UTC(2026, 7, 21 + i));
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(dt.getUTCDate()).padStart(2, "0");
+      return { scheduledFor: `${y}-${m}-${d}`, status: "completed" as const };
+    });
+
+    expect(
+      computeHabitStreakDays(habit, occurrences, "2026-12-18"),
+    ).toBe(120);
+  });
+
+  it("does not break times_per_week streaks on rest days", () => {
+    const habit = {
+      cadenceType: "times_per_week" as const,
+      cadenceConfig: {},
+      targetPerPeriod: 3,
+      activeFrom: "2026-12-07",
+      activeUntil: null,
+    };
+
+    // Previous week (Dec 7–13): 3 sessions (meets target 3)
+    // Current week (Dec 14–20): 1 session on Mon Dec 14; checking on Fri Dec 18 (rest days ignored)
+    const occurrences = [
+      { scheduledFor: "2026-12-07", status: "completed" as const },
+      { scheduledFor: "2026-12-09", status: "completed" as const },
+      { scheduledFor: "2026-12-11", status: "completed" as const },
+      { scheduledFor: "2026-12-14", status: "completed" as const },
+    ];
+    expect(computeHabitStreakDays(habit, occurrences, "2026-12-18")).toBe(4);
+
+    // If previous week missed its target (only 2 of 3), streak resets to current week's count (1).
+    const missedLastWeek = occurrences.slice(1);
+    expect(computeHabitStreakDays(habit, missedLastWeek, "2026-12-18")).toBe(1);
+  });
 });

@@ -45,7 +45,7 @@ export async function getLiveOverviewData(
 ): Promise<LiveOverviewData> {
   const supabase = await createSupabaseServerClient();
 
-  const [profileRes, planner, habitsData, goalsData, allTasksRes, logsRes, coachRes] =
+  const [profileRes, planner, habitsData, goalsData, coachRes] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -56,15 +56,6 @@ export async function getLiveOverviewData(
       getHabitsWorkspaceData(userId),
       getGoalsWorkspaceData(userId),
       supabase
-        .from("tasks")
-        .select("status, scheduled_start_at, occurrence_date, recurrence_rule")
-        .eq("user_id", userId)
-        .is("recurrence_rule", null),
-      supabase
-        .from("activity_logs")
-        .select("duration_minutes, started_at, created_at")
-        .eq("user_id", userId),
-      supabase
         .from("recommendations")
         .select("title, explanation, status")
         .eq("user_id", userId)
@@ -73,10 +64,58 @@ export async function getLiveOverviewData(
         .maybeSingle(),
     ]);
 
+  if (profileRes.error) {
+    throw new Error(`Failed to load profile: ${profileRes.error.message}`);
+  }
+  if (coachRes.error) {
+    throw new Error(`Failed to load coach note: ${coachRes.error.message}`);
+  }
+
   const timeZone = planner.timeZone;
   const todayDateKey = planner.todayDateKey;
   const displayName = profileRes.data?.display_name?.trim() || "";
   const greeting = getTimeOfDayGreeting(timeZone, displayName);
+
+  // Date-bounded windows with UTC margin so timezone offsets never drop edge records.
+  const tasksWindowStart = addDaysToDateKey(todayDateKey, -91);
+  const tasksWindowStartIso = `${addDaysToDateKey(tasksWindowStart, -2)}T00:00:00.000Z`;
+  const logsWindowStart = addDaysToDateKey(todayDateKey, -6);
+  const logsWindowStartIso = `${addDaysToDateKey(logsWindowStart, -2)}T00:00:00.000Z`;
+
+  const [scheduledTasksRes, datedTasksRes, logsRes] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("id, status, scheduled_start_at, occurrence_date")
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .gte("scheduled_start_at", tasksWindowStartIso),
+    supabase
+      .from("tasks")
+      .select("id, status, scheduled_start_at, occurrence_date")
+      .eq("user_id", userId)
+      .is("recurrence_rule", null)
+      .is("scheduled_start_at", null)
+      .gte("occurrence_date", tasksWindowStart),
+    supabase
+      .from("activity_logs")
+      .select("duration_minutes, started_at, created_at")
+      .eq("user_id", userId)
+      .or(`started_at.gte.${logsWindowStartIso},created_at.gte.${logsWindowStartIso}`),
+  ]);
+
+  if (scheduledTasksRes.error) {
+    throw new Error(
+      `Failed to load scheduled tasks: ${scheduledTasksRes.error.message}`,
+    );
+  }
+  if (datedTasksRes.error) {
+    throw new Error(
+      `Failed to load dated tasks: ${datedTasksRes.error.message}`,
+    );
+  }
+  if (logsRes.error) {
+    throw new Error(`Failed to load activity logs: ${logsRes.error.message}`);
+  }
 
   const formattedDate = new Intl.DateTimeFormat("en-GB", {
     timeZone,
@@ -87,17 +126,30 @@ export async function getLiveOverviewData(
     .format(new Date())
     .toUpperCase();
 
-  const taskInputs = (allTasksRes.data ?? []).map((row) => ({
-    localDateKey: row.scheduled_start_at
-      ? getLocalDateKey(new Date(row.scheduled_start_at), timeZone)
-      : (row.occurrence_date as string | null),
-    status: row.status as
-      | "inbox"
-      | "planned"
-      | "in_progress"
-      | "completed"
-      | "cancelled",
-  }));
+  const seenTaskIds = new Set<string>();
+  const taskInputs: Array<{
+    localDateKey: string | null;
+    status: "inbox" | "planned" | "in_progress" | "completed" | "cancelled";
+  }> = [];
+
+  for (const row of [
+    ...(scheduledTasksRes.data ?? []),
+    ...(datedTasksRes.data ?? []),
+  ]) {
+    if (seenTaskIds.has(row.id)) continue;
+    seenTaskIds.add(row.id);
+    taskInputs.push({
+      localDateKey: row.scheduled_start_at
+        ? getLocalDateKey(new Date(row.scheduled_start_at), timeZone)
+        : (row.occurrence_date as string | null),
+      status: row.status as
+        | "inbox"
+        | "planned"
+        | "in_progress"
+        | "completed"
+        | "cancelled",
+    });
+  }
 
   const weeklyCompletion = computeWeeklyCompletionSeries(
     taskInputs,

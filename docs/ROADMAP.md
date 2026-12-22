@@ -128,8 +128,8 @@ Deliverables:
 - Accessibility review.
 - Security review.
 - Structured, redacted logging (external error monitoring sink deferred).
-- JSON export (Phase 2–5 tables; Phase 6–7 export pending) and account deletion.
-- Performance pass (query bounds & lazy side-panel loading tracked as follow-up).
+- JSON export (Phase 2–7 tables, excluding push secrets) and account deletion.
+- Performance pass (lazy side-panel loading, bounded dashboard/analytics/planner queries, and batched recurring task materialization).
 
 Exit criteria:
 - Production readiness checklist reviewed with deferred items tracked honestly.

@@ -3,7 +3,30 @@
 import { revalidatePath } from "next/cache";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { coachRequestSchema, type CoachInsight } from "./schemas";
-import { decideRecommendation, runCoachAnalysis } from "./service";
+import {
+  decideRecommendation,
+  getCoachWorkspaceData,
+  runCoachAnalysis,
+  type CoachWorkspaceData,
+} from "./service";
+
+export async function loadCoachWorkspaceAction(): Promise<{
+  ok: boolean;
+  data?: CoachWorkspaceData;
+  error?: string;
+}> {
+  const { user } = await requireAuthenticatedUser();
+  try {
+    const data = await getCoachWorkspaceData(user.id);
+    return { ok: true, data };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Unable to load assistant data.",
+    };
+  }
+}
 
 export interface CoachAnalysisActionState {
   ok: boolean;

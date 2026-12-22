@@ -109,11 +109,17 @@ describe("Reflections, settings, and export validation", () => {
     expect(invalid.success).toBe(false);
   });
 
-  it("includes all core user data sections in export schema", () => {
+  it("includes all Phase 2-7 user data sections in export schema", () => {
     expect(EXPORT_SECTIONS).toContain("profile");
     expect(EXPORT_SECTIONS).toContain("goals");
     expect(EXPORT_SECTIONS).toContain("habits");
     expect(EXPORT_SECTIONS).toContain("activityLogs");
     expect(EXPORT_SECTIONS).toContain("reflections");
+    expect(EXPORT_SECTIONS).toContain("recommendations");
+    expect(EXPORT_SECTIONS).toContain("recommendationEvents");
+    expect(EXPORT_SECTIONS).toContain("aiUsageLogs");
+    expect(EXPORT_SECTIONS).toContain("notificationPreferences");
+    expect(EXPORT_SECTIONS).toContain("notificationDeliveries");
+    expect(EXPORT_SECTIONS).toContain("pushSubscriptions");
   });
 });

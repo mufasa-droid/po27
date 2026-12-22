@@ -11,6 +11,12 @@ export const EXPORT_SECTIONS = [
   "activityLogs",
   "reflections",
   "notifications",
+  "recommendations",
+  "recommendationEvents",
+  "aiUsageLogs",
+  "notificationPreferences",
+  "notificationDeliveries",
+  "pushSubscriptions",
 ] as const;
 
 export interface UserExportPayload {

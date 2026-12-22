@@ -56,6 +56,22 @@ export async function getNotificationChannelsState(
       .limit(15),
   ]);
 
+  if (prefsRes.error) {
+    throw new Error(
+      `Failed to load notification preferences: ${prefsRes.error.message}`,
+    );
+  }
+  if (subsRes.error) {
+    throw new Error(
+      `Failed to load push subscriptions: ${subsRes.error.message}`,
+    );
+  }
+  if (deliveriesRes.error) {
+    throw new Error(
+      `Failed to load notification deliveries: ${deliveriesRes.error.message}`,
+    );
+  }
+
   const byChannel = new Map((prefsRes.data ?? []).map((p) => [p.channel, p]));
 
   const preferences: ChannelPreferenceItem[] = CHANNELS.map((channel) => {
