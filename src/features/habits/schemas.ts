@@ -39,3 +39,17 @@ export const logHabitOccurrenceSchema = z.object({
   status: z.enum(OCCURRENCE_STATUSES),
   note: z.string().trim().max(300).optional(),
 });
+
+export const updateHabitScheduleSchema = z.object({
+  habitId: pgUuid("Invalid habit."),
+  weekdays: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, "Select at least one day.")
+    .max(7),
+});
+
+export const updateHabitDetailsSchema = z.object({
+  habitId: pgUuid("Invalid habit."),
+  title: z.string().trim().min(1, "Title is required.").max(140),
+  description: z.string().trim().max(500).optional().default(""),
+});

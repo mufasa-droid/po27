@@ -18,7 +18,7 @@ export const priorityTone: Record<string, BadgeTone> = {
   low: "neutral",
 };
 
-export type HorizonTab = "today" | "week" | "yearly";
+export type HorizonTab = "plan" | "yearly";
 
 export function getSmartChecks(goal: GoalRecord) {
   return [

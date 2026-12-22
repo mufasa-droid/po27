@@ -30,6 +30,8 @@ vi.mock("@/features/goals/actions", () => ({
 vi.mock("@/features/habits/actions", () => ({
   logHabitOccurrenceAction: vi.fn(async () => ({ ok: true })),
   activateUpcomingHabitsAction: vi.fn(async () => ({ ok: true })),
+  updateHabitWeekdaysAction: vi.fn(async () => ({ ok: true })),
+  updateHabitDetailsAction: vi.fn(async () => ({ ok: true })),
 }));
 
 const sampleWorkspace: GoalsWorkspaceData = {
@@ -118,8 +120,8 @@ const sampleWorkspace: GoalsWorkspaceData = {
 };
 
 describe("Goals UI", () => {
-  it("renders Today, This Week, and Yearly Goals horizons", () => {
-    render(
+  it("renders Plan and Yearly Goals views and done-for-today state", () => {
+    const { rerender } = render(
       <GoalsWorkspace
         data={sampleWorkspace}
         habitsData={{
@@ -173,9 +175,76 @@ describe("Goals UI", () => {
       />,
     );
 
-    // Default tab: Today
+    // Default tab: Plan (Today open, Weekly Schedule collapsed by default)
     expect(
       screen.getByText("Daily Quran memorisation (20-30 minutes)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Show weekly schedule/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Edit Daily Quran memorisation (20-30 minutes)",
+      }),
+    ).toBeInTheDocument();
+
+    // Completed state collapses cleanly to "All set for ..."
+    rerender(
+      <GoalsWorkspace
+        data={sampleWorkspace}
+        habitsData={{
+          timeZone: "Africa/Lagos",
+          todayDateKey: "2026-12-19",
+          weekDateKeys: ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
+          kpis: {
+            doneTodayCount: 1,
+            scheduledTodayCount: 1,
+            longestStreakDays: 1,
+            longestStreakHabitTitle: "Daily Quran memorisation (20-30 minutes)",
+            consistency30dPercent: 100,
+          },
+          heatmap12w: [],
+          goals: [],
+          habits: [
+            {
+              id: "hab-1",
+              goalId: "goal-1",
+              title: "Daily Quran memorisation (20-30 minutes)",
+              description: "",
+              cadenceType: "daily",
+              cadenceConfig: {},
+              targetPerPeriod: 1,
+              unit: "minutes",
+              activeFrom: "2026-12-01",
+              activeUntil: null,
+              scheduledToday: true,
+              todayStatus: "completed",
+              weekStatuses: { "2026-12-19": "completed" },
+              streakDays: 1,
+              adherence7d: {
+                eligibleCount: 7,
+                completedCount: 1,
+                partialCount: 0,
+                skippedCount: 0,
+                adherencePercent: 14,
+                denominatorLabel: "1 of 7",
+              },
+              adherence30d: {
+                eligibleCount: 7,
+                completedCount: 1,
+                partialCount: 0,
+                skippedCount: 0,
+                adherencePercent: 14,
+                denominatorLabel: "1 of 7",
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText(/All set for/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit check-ins" }),
     ).toBeInTheDocument();
 
     // Switch to Yearly Goals

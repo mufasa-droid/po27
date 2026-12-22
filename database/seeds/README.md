@@ -2,6 +2,9 @@
 
 This directory contains the production-ready, idempotent SQL seed for **Vision 2027 — A Year of Growth, Discipline, Knowledge & Becoming**.
 
+> **Weekly Schedule Upgrade (`vision-2027-weekly-schedule.sql`)**
+> After running `vision-2027.sql`, run `database/seeds/vision-2027-weekly-schedule.sql` in the Supabase SQL Editor to convert the 7 floating `times_per_week` habits into concrete Mon–Sun `selected_days` assignments and insert non-overlapping recurring Planner time blocks (Quran revision on Fri, General Knowledge on Tue & Thu, Mandarin Mon–Fri, Go Wed/Thu/Sat, Speaking Mon/Wed/Sat, Sunday weekly planning). It is safe to re-run and inserts zero fabricated completion history.
+
 ## 1. What the Seed Script Inserts
 
 - **1 Vision** (`visions`): `Vision 2027 — A Year of Growth, Discipline, Knowledge & Becoming` (`2027-01-01` → `2027-12-31`, `active`)

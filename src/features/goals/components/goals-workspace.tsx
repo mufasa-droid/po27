@@ -11,6 +11,8 @@ import type { GoalsWorkspaceData, TaskRecord } from "@/features/goals/types";
 import {
   activateUpcomingHabitsAction,
   logHabitOccurrenceAction,
+  updateHabitDetailsAction,
+  updateHabitWeekdaysAction,
 } from "@/features/habits/actions";
 import type { OccurrenceStatus } from "@/features/habits/adherence";
 import type { HabitsWorkspaceData } from "@/features/habits/service";
@@ -24,8 +26,7 @@ import {
   GoalCreationCard,
   VisionCreationCard,
 } from "./goals-creation-panels";
-import { GoalsTodayTab } from "./goals-today-tab";
-import { GoalsWeekTab } from "./goals-week-tab";
+import { GoalsPlanTab } from "./goals-plan-tab";
 import type { HorizonTab } from "./goals-workspace-shared";
 import { GoalsYearlyTab } from "./goals-yearly-tab";
 
@@ -42,7 +43,7 @@ export function GoalsWorkspace({
   plannerData,
   reminders = [],
 }: GoalsWorkspaceProps) {
-  const [horizon, setHorizon] = useState<HorizonTab>("today");
+  const [horizon, setHorizon] = useState<HorizonTab>("plan");
   const [selectedStatus, setSelectedStatus] = useState<string>("active");
   const [selectedGoalId, setSelectedGoalId] = useState<string | null>(
     data.goals[0]?.id ?? null,
@@ -66,42 +67,46 @@ export function GoalsWorkspace({
     ? new Date(`${habitsData.todayDateKey}T12:00:00Z`).getUTCDay()
     : new Date().getDay();
 
-  const todayHabits = (habitsData?.habits ?? []).filter(
+  // Strictly concrete measurable goal habits (`unit` present)
+  const measurableHabits = (habitsData?.habits ?? []).filter((h) =>
+    Boolean(h.unit),
+  );
+
+  // Today: ONLY daily habits + selected_days habits scheduled for today's weekday
+  const dueTodayHabits = measurableHabits.filter(
     (h) =>
-      Boolean(h.unit) &&
       (h.cadenceType === "daily" ||
-        h.cadenceType === "times_per_week" ||
         (h.cadenceType === "selected_days" &&
           (h.cadenceConfig.weekdays ?? []).includes(todayWeekday))) &&
       (h.scheduledToday ||
         (habitsData && h.activeFrom > habitsData.todayDateKey)),
   );
+
+  // Weekly board: habits explicitly assigned to weekdays (`selected_days`)
+  const scheduledWeekHabits = measurableHabits.filter(
+    (h) => h.cadenceType === "selected_days",
+  );
+
+  // Any remaining floating `times_per_week` habits (before running schedule SQL)
+  const unscheduledWeeklyHabits = measurableHabits.filter(
+    (h) => h.cadenceType === "times_per_week",
+  );
+
+  const monthlyHabits = (habitsData?.habits ?? []).filter(
+    (h) => h.cadenceType === "custom",
+  );
+
   const isPreStartPreview =
     (habitsData?.habits ?? []).every(
       (h) => habitsData && h.activeFrom > habitsData.todayDateKey,
-    ) && todayHabits.length > 0;
+    ) && dueTodayHabits.length > 0;
 
   const todayBlocks = (plannerData?.scheduledBlocks ?? []).filter(
     (b) => b.localDateKey === plannerData?.todayDateKey,
   );
 
-  // Weekly Goal Scorecard: group measurable daily & weekly habits by parent goal
-  const weeklyGoalCards = data.goals
-    .filter((g) => g.status === "active")
-    .map((goal) => {
-      const goalHabits = (habitsData?.habits ?? []).filter(
-        (h) =>
-          h.goalId === goal.id &&
-          Boolean(h.unit) &&
-          h.cadenceType !== "custom",
-      );
-      return { goal, habits: goalHabits };
-    })
-    .filter((entry) => entry.habits.length > 0);
-
-  const monthlyHabits = (habitsData?.habits ?? []).filter(
-    (h) => h.cadenceType === "custom",
-  );
+  const weekDateKeys =
+    plannerData?.weekDateKeys ?? habitsData?.weekDateKeys ?? [];
 
   const handleHabitCheckIn = (habitId: string, status: OccurrenceStatus) => {
     if (!habitsData) return;
@@ -112,6 +117,30 @@ export function GoalsWorkspace({
         habitsData.todayDateKey,
         status,
       );
+      if (!res.ok && res.error) {
+        setCheckInError(res.error);
+      }
+    });
+  };
+
+  const handleUpdateHabitWeekdays = (habitId: string, weekdays: number[]) => {
+    setCheckInError(null);
+    startTransition(async () => {
+      const res = await updateHabitWeekdaysAction(habitId, weekdays);
+      if (!res.ok && res.error) {
+        setCheckInError(res.error);
+      }
+    });
+  };
+
+  const handleUpdateHabitDetails = (
+    habitId: string,
+    title: string,
+    description: string,
+  ) => {
+    setCheckInError(null);
+    startTransition(async () => {
+      const res = await updateHabitDetailsAction(habitId, title, description);
       if (!res.ok && res.error) {
         setCheckInError(res.error);
       }
@@ -162,8 +191,8 @@ export function GoalsWorkspace({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
-            {todayHabits.length} TARGETS TODAY · {activeCount} YEARLY GOALS ·{" "}
-            {completedCount} COMPLETED
+            {dueTodayHabits.length} DUE TODAY · {activeCount} YEARLY GOALS
+            {completedCount > 0 ? ` · ${completedCount} COMPLETED` : ""}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.75rem]">
             Goals
@@ -177,7 +206,7 @@ export function GoalsWorkspace({
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => setShowVisionForm((prev) => !prev)}
           >
@@ -203,16 +232,15 @@ export function GoalsWorkspace({
         </div>
       </div>
 
-      {/* 3-Horizon Switcher: Today | This Week | Yearly Goals */}
+      {/* 2-Tab Switcher: Plan | Yearly Goals */}
       <div
         role="tablist"
-        aria-label="Goal time horizon"
+        aria-label="Goals view"
         className="inline-flex rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
       >
         {(
           [
-            ["today", "Today"],
-            ["week", "This Week"],
+            ["plan", "Plan"],
             ["yearly", "Yearly Goals"],
           ] as const
         ).map(([key, label]) => (
@@ -247,33 +275,32 @@ export function GoalsWorkspace({
         />
       ) : null}
 
-      {/* Horizon Views */}
-      {horizon === "today" ? (
-        <GoalsTodayTab
+      {/* Unified Plan View: Today + 7-Day Week Board */}
+      {horizon === "plan" ? (
+        <GoalsPlanTab
           todayDateKey={habitsData?.todayDateKey}
-          todayHabits={todayHabits}
+          todayWeekday={todayWeekday}
+          weekDateKeys={weekDateKeys}
+          dueTodayHabits={dueTodayHabits}
+          scheduledWeekHabits={scheduledWeekHabits}
+          unscheduledWeeklyHabits={unscheduledWeeklyHabits}
+          monthlyHabits={monthlyHabits}
           todayBlocks={todayBlocks}
+          weekBlocks={plannerData?.scheduledBlocks ?? []}
           reminders={reminders}
           goalTitleMap={goalTitleMap}
           isPreStartPreview={isPreStartPreview}
           isMutating={isMutating}
           checkInError={checkInError}
           onHabitCheckIn={handleHabitCheckIn}
+          onUpdateHabitWeekdays={handleUpdateHabitWeekdays}
+          onUpdateHabitDetails={handleUpdateHabitDetails}
           onActivateEarly={handleActivateEarly}
           onToggleBlock={handleToggleBlock}
         />
       ) : null}
 
-      {horizon === "week" ? (
-        <GoalsWeekTab
-          weeklyGoalCards={weeklyGoalCards}
-          scheduledBlocks={plannerData?.scheduledBlocks ?? []}
-          monthlyHabits={monthlyHabits}
-          isMutating={isMutating}
-          onHabitCheckIn={handleHabitCheckIn}
-        />
-      ) : null}
-
+      {/* Yearly Goals & Task Inbox */}
       {horizon === "yearly" ? (
         <GoalsYearlyTab
           data={data}

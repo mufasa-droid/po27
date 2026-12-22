@@ -354,6 +354,75 @@ export async function logHabitOccurrence(
 }
 
 /**
+ * Reassigns a habit to concrete weekdays (`selected_days`), enabling users to move
+ * weekly sessions to different days directly from the Plan week board.
+ */
+export async function updateHabitWeekdays(
+  userId: string,
+  habitId: string,
+  weekdays: readonly number[],
+): Promise<void> {
+  const uniqueSorted = [...new Set(weekdays)].sort((a, b) => a - b);
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from("habits")
+    .update({
+      cadence_type: "selected_days",
+      cadence_config: { weekdays: uniqueSorted },
+      target_per_period: 1,
+    })
+    .eq("id", habitId)
+    .eq("user_id", userId)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Habit not found.");
+  }
+
+  await recordAuditEvent({
+    userId,
+    action: "habit.schedule_updated",
+    entityType: "habit",
+    entityId: habitId,
+    metadata: { weekdays: uniqueSorted.join(",") },
+  });
+}
+
+/**
+ * Updates a habit's title and description (e.g. setting this week's specific topic).
+ */
+export async function updateHabitDetails(
+  userId: string,
+  habitId: string,
+  input: { title: string; description: string },
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("habits")
+    .update({
+      title: input.title,
+      description: input.description,
+    })
+    .eq("id", habitId)
+    .eq("user_id", userId)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Habit not found.");
+  }
+
+  await recordAuditEvent({
+    userId,
+    action: "habit.updated",
+    entityType: "habit",
+    entityId: habitId,
+  });
+}
+
+/**
  * Updates habits whose active_from is in the future so the user can begin tracking today.
  */
 export async function activateUpcomingHabitsToday(
