@@ -1,5 +1,6 @@
 import "server-only";
 import { createInAppReminder } from "@/features/notifications/service";
+import { syncRecurringTaskWeekdaysForHabit } from "@/features/planning/service";
 import { recordAuditEvent } from "@/lib/audit/logger";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -374,11 +375,28 @@ export async function updateHabitWeekdays(
     })
     .eq("id", habitId)
     .eq("user_id", userId)
-    .select("id")
+    .select("id, goal_id, title")
     .maybeSingle();
 
   if (error || !data) {
     throw new Error(error?.message ?? "Habit not found.");
+  }
+
+  // Keep matching recurring Planner blocks aligned with the updated weekdays
+  if (data.goal_id) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("timezone")
+      .eq("id", userId)
+      .maybeSingle();
+    const timeZone = profile?.timezone || "Africa/Lagos";
+
+    await syncRecurringTaskWeekdaysForHabit(userId, {
+      goalId: data.goal_id,
+      habitTitle: data.title,
+      weekdays: uniqueSorted,
+      timeZone,
+    });
   }
 
   await recordAuditEvent({

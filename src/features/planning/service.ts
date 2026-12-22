@@ -11,6 +11,12 @@ import {
   localDateTimeToUtcIso,
   type WeekStartsOn,
 } from "@/lib/time/timezone";
+import {
+  doesTaskMatchHabit,
+  getRuleWeekdays,
+  shouldRecurrenceOccurOnDate,
+  type RecurrenceRule,
+} from "./habit-sync";
 import { calculateDailyCapacity, findOverlappingTimeBlock } from "./overlap";
 
 export interface PlannerTaskItem {
@@ -42,23 +48,6 @@ export interface PlannerWorkspaceData {
   scheduledBlocks: PlannerTaskItem[];
   unscheduledInbox: PlannerTaskItem[];
   goals: Array<{ id: string; title: string }>;
-}
-
-interface RecurrenceRule {
-  frequency: "daily" | "weekdays" | "weekly";
-  startTime: string;
-  durationMinutes: number;
-  anchorWeekday?: number;
-}
-
-function shouldOccurOnDate(rule: RecurrenceRule, dateKey: string): boolean {
-  const weekday = getWeekdayNumber(dateKey);
-  if (rule.frequency === "daily") return true;
-  if (rule.frequency === "weekdays") return weekday >= 1 && weekday <= 5;
-  if (rule.frequency === "weekly") {
-    return weekday === (rule.anchorWeekday ?? 1);
-  }
-  return false;
 }
 
 function addMinutesToTime(timeHHMM: string, durationMinutes: number): string {
@@ -112,7 +101,7 @@ async function materializeRecurringTasksForDates(
 
     const existingDates = existingByTemplate.get(template.id) ?? new Set();
     for (const dateKey of dateKeys) {
-      if (!shouldOccurOnDate(rule, dateKey)) continue;
+      if (!shouldRecurrenceOccurOnDate(rule, dateKey)) continue;
       if (existingDates.has(dateKey)) continue;
 
       const startIso = localDateTimeToUtcIso(dateKey, rule.startTime, timeZone);
@@ -418,6 +407,105 @@ export async function scheduleTaskTimeBlock(
     deduplicationKey: `task-block:${input.taskId}:${input.dateKey}:${input.startTime}`,
     payload: { taskId: input.taskId },
   });
+}
+
+/**
+ * Syncs matching recurring Planner task templates when a user moves a habit to
+ * different weekdays, keeping /goals and /planner aligned without deleting completed history.
+ */
+export async function syncRecurringTaskWeekdaysForHabit(
+  userId: string,
+  input: {
+    goalId: string;
+    habitTitle: string;
+    weekdays: readonly number[];
+    timeZone: string;
+  },
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data: templates, error } = await supabase
+    .from("tasks")
+    .select("id, title, recurrence_rule")
+    .eq("user_id", userId)
+    .eq("goal_id", input.goalId)
+    .is("parent_task_id", null)
+    .not("recurrence_rule", "is", null);
+
+  if (error || !templates || templates.length === 0) return;
+
+  const matching = templates.filter((t) =>
+    doesTaskMatchHabit(t.title, input.habitTitle),
+  );
+  if (matching.length === 0) return;
+
+  const desiredSet = new Set(input.weekdays);
+  const coveredDays = new Set<number>();
+
+  // Track each template's retained days after removing deselected weekdays
+  const plans = matching.map((t) => {
+    const rule = t.recurrence_rule as RecurrenceRule;
+    const currentDays = getRuleWeekdays(rule);
+    const keptDays = currentDays.filter((d) => desiredSet.has(d));
+    for (const d of keptDays) coveredDays.add(d);
+    return { template: t, rule, nextDays: keptDays };
+  });
+
+  // Assign any newly added weekday to the first matching template
+  const missingDays = [...desiredSet]
+    .filter((d) => !coveredDays.has(d))
+    .sort((a, b) => a - b);
+  if (missingDays.length > 0 && plans[0]) {
+    plans[0].nextDays = [
+      ...new Set([...plans[0].nextDays, ...missingDays]),
+    ].sort((a, b) => a - b);
+  }
+
+  const todayDateKey = getLocalDateKey(new Date(), input.timeZone);
+
+  for (const plan of plans) {
+    const updatedRule: RecurrenceRule = {
+      ...plan.rule,
+      frequency: "selected_days",
+      weekdays: plan.nextDays,
+    };
+
+    const { error: updateError } = await supabase
+      .from("tasks")
+      .update({ recurrence_rule: updatedRule })
+      .eq("id", plan.template.id)
+      .eq("user_id", userId);
+
+    if (updateError) {
+      throw new Error(
+        `Failed to sync recurring task schedule: ${updateError.message}`,
+      );
+    }
+
+    // Remove only uncompleted future/today occurrences that no longer fall on active weekdays
+    const { data: futureRows } = await supabase
+      .from("tasks")
+      .select("id, occurrence_date")
+      .eq("user_id", userId)
+      .eq("parent_task_id", plan.template.id)
+      .eq("status", "planned")
+      .gte("occurrence_date", todayDateKey);
+
+    const idsToDelete = (futureRows ?? [])
+      .filter(
+        (r) =>
+          r.occurrence_date &&
+          !shouldRecurrenceOccurOnDate(updatedRule, r.occurrence_date),
+      )
+      .map((r) => r.id);
+
+    if (idsToDelete.length > 0) {
+      await supabase
+        .from("tasks")
+        .delete()
+        .eq("user_id", userId)
+        .in("id", idsToDelete);
+    }
+  }
 }
 
 export async function createRecurringTaskTemplate(

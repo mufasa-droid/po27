@@ -9,6 +9,10 @@ import {
   computeHabitStreakDays,
 } from "@/features/habits/streaks";
 import {
+  doesTaskMatchHabit,
+  shouldRecurrenceOccurOnDate,
+} from "@/features/planning/habit-sync";
+import {
   calculateDailyCapacity,
   findOverlappingTimeBlock,
 } from "@/features/planning/overlap";
@@ -226,5 +230,51 @@ describe("Habit cadence and adherence", () => {
     // If previous week missed its target (only 2 of 3), streak resets to current week's count (1).
     const missedLastWeek = occurrences.slice(1);
     expect(computeHabitStreakDays(habit, missedLastWeek, "2026-12-18")).toBe(1);
+  });
+});
+
+describe("Recurring task & habit day sync helpers", () => {
+  it("supports selected_days recurrence rules", () => {
+    const rule = {
+      frequency: "selected_days" as const,
+      startTime: "14:00",
+      durationMinutes: 45,
+      weekdays: [4], // Thursday
+    };
+    expect(shouldRecurrenceOccurOnDate(rule, "2026-12-17")).toBe(true); // Thu
+    expect(shouldRecurrenceOccurOnDate(rule, "2026-12-18")).toBe(false); // Fri
+  });
+
+  it("matches sibling weekly templates without touching daily/recovery/planning blocks", () => {
+    expect(
+      doesTaskMatchHabit(
+        "Dedicated Quran revision (45m)",
+        "Dedicated Quran revision session (45m)",
+      ),
+    ).toBe(true);
+    expect(
+      doesTaskMatchHabit(
+        "Quran memorisation (25m)",
+        "Dedicated Quran revision session (45m)",
+      ),
+    ).toBe(false);
+    expect(
+      doesTaskMatchHabit(
+        "Tuesday: Active recovery and walking",
+        "Home workout session (strength / cardio / mobility)",
+      ),
+    ).toBe(false);
+    expect(
+      doesTaskMatchHabit(
+        "Monday: Full-body strength (Home)",
+        "Home workout session (strength / cardio / mobility)",
+      ),
+    ).toBe(true);
+    expect(
+      doesTaskMatchHabit(
+        "General Knowledge #1: Study weekly topic (60m)",
+        "Weekly subject deep-dive (60m · pick topic Sunday)",
+      ),
+    ).toBe(true);
   });
 });
