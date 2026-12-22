@@ -53,10 +53,16 @@ export async function createRecurringTaskAction(
   formData: FormData,
 ): Promise<PlannerActionResult> {
   const { user } = await requireAuthenticatedUser();
+  const weekdays = formData
+    .getAll("weekdays")
+    .map((v) => Number(v))
+    .filter((n) => Number.isInteger(n));
+
   const parsed = createRecurringTaskSchema.safeParse({
     title: formData.get("title"),
     goalId: formData.get("goalId") ?? "",
     frequency: formData.get("frequency") || "daily",
+    weekdays,
     startTime: formData.get("startTime") || "07:00",
     durationMinutes: formData.get("durationMinutes") || 30,
   });
@@ -71,6 +77,7 @@ export async function createRecurringTaskAction(
   try {
     await createRecurringTaskTemplate(user.id, parsed.data);
     revalidatePath("/planner");
+    revalidatePath("/goals");
     return { ok: true };
   } catch (err) {
     return {

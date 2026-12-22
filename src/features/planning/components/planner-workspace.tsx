@@ -19,23 +19,88 @@ import {
   scheduleTaskBlockAction,
   type PlannerActionResult,
 } from "@/features/planning/actions";
-import type { PlannerWorkspaceData } from "@/features/planning/service";
+import { calculateDailyCapacity } from "@/features/planning/overlap";
+import type {
+  PlannerTaskItem,
+  PlannerWorkspaceData,
+} from "@/features/planning/service";
 
 const initialState: PlannerActionResult = { ok: true };
+
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 0, label: "Sun" },
+];
+
+function formatShortDay(dateKey: string): string {
+  const parsed = new Date(`${dateKey}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return dateKey;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+  }).format(parsed);
+}
+
+function formatDayHeading(dateKey: string): string {
+  const parsed = new Date(`${dateKey}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return dateKey;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  }).format(parsed);
+}
+
+function parseTimeRange(range: string | null): {
+  start: string;
+  end: string;
+} {
+  if (!range) return { start: "09:00", end: "10:00" };
+  const [rawStart, rawEnd] = range.split("–").map((s) => s.trim());
+  return {
+    start: rawStart && /^\d{2}:\d{2}$/.test(rawStart) ? rawStart : "09:00",
+    end: rawEnd && /^\d{2}:\d{2}$/.test(rawEnd) ? rawEnd : "10:00",
+  };
+}
 
 export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
   const [viewMode, setViewMode] = useState<"day" | "week">("day");
   const [selectedDateKey, setSelectedDateKey] = useState(data.todayDateKey);
-  const [schedulingTaskId, setSchedulingTaskId] = useState<string | null>(null);
+  const [schedulingTask, setSchedulingTask] = useState<PlannerTaskItem | null>(
+    null,
+  );
   const [showRecurringForm, setShowRecurringForm] = useState(false);
+  const [recFrequency, setRecFrequency] = useState<string>("daily");
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const [isMutating, startTransition] = useTransition();
 
   const [scheduleState, scheduleFormAction, schedulePending] = useActionState(
-    scheduleTaskBlockAction,
+    async (prev: PlannerActionResult, formData: FormData) => {
+      const result = await scheduleTaskBlockAction(prev, formData);
+      if (result.ok) {
+        setSchedulingTask(null);
+      }
+      return result;
+    },
     initialState,
   );
+
   const [recurringState, recurringFormAction, recurringPending] =
-    useActionState(createRecurringTaskAction, initialState);
+    useActionState(async (prev: PlannerActionResult, formData: FormData) => {
+      const result = await createRecurringTaskAction(prev, formData);
+      if (result.ok) {
+        setShowRecurringForm(false);
+        setRecFrequency("daily");
+      }
+      return result;
+    }, initialState);
 
   const visibleDates =
     viewMode === "day" ? [selectedDateKey] : data.weekDateKeys;
@@ -47,6 +112,31 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
       data.scheduledBlocks.filter((b) => b.localDateKey === dateKey),
     );
   }
+
+  // Capacity follows the selected day in Day view (or today in Week view)
+  const capacityDateKey =
+    viewMode === "day" ? selectedDateKey : data.todayDateKey;
+  const capacityBlocks = data.scheduledBlocks
+    .filter(
+      (b) =>
+        b.localDateKey === capacityDateKey &&
+        b.status !== "cancelled" &&
+        b.scheduledStartAt &&
+        b.scheduledEndAt,
+    )
+    .map((b) => ({
+      scheduledStartAt: b.scheduledStartAt!,
+      scheduledEndAt: b.scheduledEndAt!,
+    }));
+  const displayCapacity = calculateDailyCapacity(
+    capacityBlocks,
+    data.planningDayStart,
+    data.planningDayEnd,
+  );
+
+  const schedulingDefaults = schedulingTask
+    ? parseTimeRange(schedulingTask.localTimeRange)
+    : { start: "09:00", end: "10:00" };
 
   return (
     <div className="space-y-6">
@@ -96,27 +186,37 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
         }
       />
 
+      {toggleError ? (
+        <p role="alert" className="text-xs text-[var(--status-danger-fg)]">
+          {toggleError}
+        </p>
+      ) : null}
+
       {/* Daily Capacity Indicator */}
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
           <div>
-            <CardTitle>Today&apos;s Capacity</CardTitle>
+            <CardTitle>
+              {capacityDateKey === data.todayDateKey
+                ? "Today's Capacity"
+                : `Capacity · ${formatShortDay(capacityDateKey)}`}
+            </CardTitle>
             <CardDescription>
               Planning window {data.planningDayStart} – {data.planningDayEnd} (
               {data.timeZone})
             </CardDescription>
           </div>
-          <span className="font-mono text-xs text-[var(--text-primary)]">
-            {data.todayCapacity.plannedMinutes}m /{" "}
-            {data.todayCapacity.availableMinutes}m (
-            {data.todayCapacity.utilizationPercent}%)
+          <span className="shrink-0 font-mono text-xs text-[var(--text-primary)]">
+            {displayCapacity.plannedMinutes}m /{" "}
+            {displayCapacity.availableMinutes}m (
+            {displayCapacity.utilizationPercent}%)
           </span>
         </CardHeader>
         <CardContent>
           <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
             <div
-              className="h-full bg-[var(--accent-primary)]"
-              style={{ width: `${data.todayCapacity.utilizationPercent}%` }}
+              className="h-full rounded-full bg-[var(--accent-primary)] transition-all"
+              style={{ width: `${displayCapacity.utilizationPercent}%` }}
             />
           </div>
         </CardContent>
@@ -154,12 +254,14 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
               <select
                 name="frequency"
                 aria-label="Recurrence frequency"
-                defaultValue="daily"
+                value={recFrequency}
+                onChange={(e) => setRecFrequency(e.target.value)}
                 className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
               >
                 <option value="daily">Daily</option>
-                <option value="weekdays">Weekdays</option>
+                <option value="weekdays">Weekdays (Mon–Fri)</option>
                 <option value="weekly">Weekly</option>
+                <option value="selected_days">Selected days</option>
               </select>
               <select
                 name="goalId"
@@ -174,6 +276,30 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                   </option>
                 ))}
               </select>
+
+              {recFrequency === "selected_days" ? (
+                <div className="space-y-1.5 sm:col-span-4">
+                  <span className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Repeat on
+                  </span>
+                  <div className="flex flex-wrap gap-3">
+                    {WEEKDAY_OPTIONS.map((day) => (
+                      <label
+                        key={day.value}
+                        className="inline-flex items-center gap-1.5 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          name="weekdays"
+                          value={day.value}
+                        />
+                        {day.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="space-y-1">
                 <label
                   htmlFor="rec-start"
@@ -212,30 +338,44 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                 <Button type="submit" size="md" disabled={recurringPending}>
                   {recurringPending ? "Saving…" : "Save Recurring Task"}
                 </Button>
+                <Button
+                  type="button"
+                  size="md"
+                  variant="ghost"
+                  onClick={() => setShowRecurringForm(false)}
+                >
+                  Cancel
+                </Button>
               </div>
             </form>
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Day selector when in Day view */}
+      {/* Friendly Day selector when in Day view */}
       {viewMode === "day" ? (
         <div
           className="flex flex-wrap gap-2"
           role="group"
           aria-label="Select day"
         >
-          {data.weekDateKeys.map((dateKey) => (
-            <Button
-              key={dateKey}
-              size="sm"
-              variant={selectedDateKey === dateKey ? "primary" : "outline"}
-              onClick={() => setSelectedDateKey(dateKey)}
-            >
-              <span className="font-mono">{dateKey}</span>
-              {dateKey === data.todayDateKey ? " (Today)" : ""}
-            </Button>
-          ))}
+          {data.weekDateKeys.map((dateKey) => {
+            const isToday = dateKey === data.todayDateKey;
+            const isSelected = selectedDateKey === dateKey;
+            return (
+              <Button
+                key={dateKey}
+                size="sm"
+                variant={isSelected ? "primary" : "outline"}
+                onClick={() => setSelectedDateKey(dateKey)}
+              >
+                <span>{formatShortDay(dateKey)}</span>
+                {isToday ? (
+                  <span className="ml-1 opacity-80">(Today)</span>
+                ) : null}
+              </Button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -248,8 +388,8 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
               <Card key={dateKey}>
                 <CardHeader className="flex-row items-center justify-between space-y-0">
                   <div>
-                    <CardTitle className="font-mono text-sm">
-                      {dateKey}
+                    <CardTitle className="text-sm">
+                      {formatDayHeading(dateKey)}
                       {dateKey === data.todayDateKey ? " · Today" : ""}
                     </CardTitle>
                   </div>
@@ -278,15 +418,19 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                                     : `Mark ${block.title} completed`
                                 }
                                 disabled={isMutating}
-                                onClick={() =>
+                                onClick={() => {
+                                  setToggleError(null);
                                   startTransition(async () => {
-                                    await setTaskStatusAction(
+                                    const res = await setTaskStatusAction(
                                       block.id,
                                       isDone ? "planned" : "completed",
                                       block.goalId,
                                     );
-                                  })
-                                }
+                                    if (!res.ok && res.error) {
+                                      setToggleError(res.error);
+                                    }
+                                  });
+                                }}
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
                                   isDone
                                     ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
@@ -318,7 +462,8 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => setSchedulingTaskId(block.id)}
+                              className="shrink-0"
+                              onClick={() => setSchedulingTask(block)}
                             >
                               Reschedule
                             </Button>
@@ -335,12 +480,16 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
 
         {/* Unscheduled Task Inbox & Time-Block Scheduler */}
         <div className="space-y-4 lg:col-span-5">
-          {schedulingTaskId ? (
-            <Card>
+          {schedulingTask ? (
+            <Card key={schedulingTask.id}>
               <CardHeader>
-                <CardTitle>Schedule Time Block</CardTitle>
-                <CardDescription>
-                  Overlapping blocks are rejected automatically.
+                <CardTitle className="text-base">
+                  {schedulingTask.scheduledStartAt
+                    ? "Reschedule Block"
+                    : "Schedule Block"}
+                </CardTitle>
+                <CardDescription className="truncate">
+                  {schedulingTask.title} · Overlaps are checked automatically.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -353,7 +502,11 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                   </p>
                 ) : null}
                 <form action={scheduleFormAction} className="space-y-3">
-                  <input type="hidden" name="taskId" value={schedulingTaskId} />
+                  <input
+                    type="hidden"
+                    name="taskId"
+                    value={schedulingTask.id}
+                  />
                   <div className="space-y-1">
                     <label
                       htmlFor="block-date"
@@ -365,7 +518,9 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                       id="block-date"
                       name="dateKey"
                       type="date"
-                      defaultValue={selectedDateKey}
+                      defaultValue={
+                        schedulingTask.localDateKey ?? selectedDateKey
+                      }
                       required
                       className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                     />
@@ -382,7 +537,7 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                         id="block-start"
                         name="startTime"
                         type="time"
-                        defaultValue="09:00"
+                        defaultValue={schedulingDefaults.start}
                         required
                         className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                       />
@@ -398,7 +553,7 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                         id="block-end"
                         name="endTime"
                         type="time"
-                        defaultValue="10:00"
+                        defaultValue={schedulingDefaults.end}
                         required
                         className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                       />
@@ -412,7 +567,7 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => setSchedulingTaskId(null)}
+                      onClick={() => setSchedulingTask(null)}
                     >
                       Cancel
                     </Button>
@@ -456,7 +611,8 @@ export function PlannerWorkspace({ data }: { data: PlannerWorkspaceData }) {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setSchedulingTaskId(task.id)}
+                        className="shrink-0"
+                        onClick={() => setSchedulingTask(task)}
                       >
                         <CalendarClock
                           className="h-3.5 w-3.5"

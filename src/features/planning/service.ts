@@ -513,7 +513,8 @@ export async function createRecurringTaskTemplate(
   input: {
     title: string;
     goalId?: string;
-    frequency: "daily" | "weekdays" | "weekly";
+    frequency: "daily" | "weekdays" | "weekly" | "selected_days";
+    weekdays?: number[];
     startTime: string;
     durationMinutes: number;
   },
@@ -526,6 +527,11 @@ export async function createRecurringTaskTemplate(
     .maybeSingle();
   const timeZone = profile?.timezone || "Africa/Lagos";
   const todayKey = getLocalDateKey(new Date(), timeZone);
+
+  const uniqueWeekdays =
+    input.frequency === "selected_days"
+      ? [...new Set(input.weekdays ?? [])].sort((a, b) => a - b)
+      : undefined;
 
   const { data, error } = await supabase
     .from("tasks")
@@ -540,6 +546,7 @@ export async function createRecurringTaskTemplate(
         startTime: input.startTime,
         durationMinutes: input.durationMinutes,
         anchorWeekday: getWeekdayNumber(todayKey),
+        ...(uniqueWeekdays ? { weekdays: uniqueWeekdays } : {}),
       },
     })
     .select("id")

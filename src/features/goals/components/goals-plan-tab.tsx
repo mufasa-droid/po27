@@ -299,21 +299,25 @@ export function GoalsPlanTab({
                       return (
                         <li key={habit.id} className="py-3 first:pt-1 last:pb-1">
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex min-w-0 items-center gap-2">
                                 {parentGoal && habit.goalId ? (
                                   <Link
                                     href={`/goals/${habit.goalId}`}
-                                    className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)] hover:underline"
+                                    title={parentGoal}
+                                    className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)] hover:underline"
                                   >
                                     {parentGoal}
                                   </Link>
                                 ) : parentGoal ? (
-                                  <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
+                                  <span
+                                    title={parentGoal}
+                                    className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]"
+                                  >
                                     {parentGoal}
                                   </span>
                                 ) : null}
-                                <Badge tone="neutral">
+                                <Badge tone="neutral" className="shrink-0">
                                   {habit.cadenceType === "daily"
                                     ? "daily"
                                     : (WEEKDAY_SHORT[todayWeekday] ??
